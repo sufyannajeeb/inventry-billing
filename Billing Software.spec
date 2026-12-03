@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['D:/Projects/BillingSoftware/ui.py'],
+    ['D:/Projects/BillingSoftware/main.py'],
     pathex=[],
     binaries=[],
     datas=[],

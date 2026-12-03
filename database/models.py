@@ -68,6 +68,7 @@ class Bill(Base):
     items = relationship(
         "BillItem", back_populates="bill", cascade="all, delete-orphan"
     )
+    refunds = relationship("Refund", back_populates="bill")
 
     def __repr__(self):
         return f"<Bill(id={self.id}, number='{self.bill_number}', total={self.total})>"
@@ -90,3 +91,52 @@ class BillItem(Base):
 
     def __repr__(self):
         return f"<BillItem(name='{self.product_name}', qty={self.quantity})>"
+
+
+class Refund(Base):
+    """A customer return / refund, optionally linked to the original bill."""
+
+    __tablename__ = "refunds"
+
+    id = Column(Integer, primary_key=True, index=True)
+    refund_number = Column(String(50), unique=True, nullable=False, index=True)
+    bill_id = Column(Integer, ForeignKey("bills.id"), nullable=True)
+    bill_number = Column(String(50), nullable=True)
+
+    customer_name = Column(String(150), nullable=True, default="Walk-in Customer")
+    customer_phone = Column(String(30), nullable=True, default="")
+
+    refund_type = Column(String(20), nullable=False, default="Refund")
+    reason = Column(String(500), nullable=True, default="")
+    amount = Column(Float, nullable=False, default=0.0)
+
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    bill = relationship("Bill", back_populates="refunds")
+    items = relationship(
+        "RefundItem", back_populates="refund", cascade="all, delete-orphan"
+    )
+
+    def __repr__(self):
+        return f"<Refund(id={self.id}, number='{self.refund_number}', amount={self.amount})>"
+
+
+class RefundItem(Base):
+    __tablename__ = "refund_items"
+
+    id = Column(Integer, primary_key=True, index=True)
+    refund_id = Column(Integer, ForeignKey("refunds.id"), nullable=False)
+    bill_item_id = Column(Integer, ForeignKey("bill_items.id"), nullable=True)
+
+    product_id = Column(Integer, ForeignKey("products.id"), nullable=True)
+    product_name = Column(String(150), nullable=False)
+
+    quantity = Column(Integer, nullable=False, default=1)
+    price = Column(Float, nullable=False, default=0.0)
+    line_total = Column(Float, nullable=False, default=0.0)
+    unit_cost = Column(Float, nullable=False, default=0.0)
+
+    refund = relationship("Refund", back_populates="items")
+
+    def __repr__(self):
+        return f"<RefundItem(name='{self.product_name}', qty={self.quantity})>"

@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from migrate_legacy import migrate_legacy_db
+
 ROOT = Path(__file__).resolve().parent
 PY = ROOT / "venv" / "Scripts" / "python.exe"
 ICON = ROOT / "app.ico"
@@ -29,7 +31,7 @@ def main():
         run(PY, ROOT / "make_icon.py")
 
     run(PY, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
-        "--windowed", "--icon", ICON, "--name", APP_NAME, ROOT / "ui.py")
+        "--windowed", "--icon", ICON, "--name", APP_NAME, ROOT / "main.py")
 
     built = ROOT / "dist" / EXE_NAME
     if not built.exists():
@@ -37,18 +39,22 @@ def main():
 
     local = Path(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or Path.home())
     install_dir = local / "Programs" / "BillingSoftware"
-    data_dir = local / "BillingSoftware"
     install_dir.mkdir(parents=True, exist_ok=True)
-    data_dir.mkdir(parents=True, exist_ok=True)
 
     installed = install_dir / EXE_NAME
     shutil.copy2(built, installed)
 
-    target_db = data_dir / "billing.db"
-    source_db = ROOT / "billing.db"
-    if not target_db.exists() and source_db.exists():
-        shutil.copy2(source_db, target_db)
-        print("copied existing database to", target_db)
+    # The new app uses ``bills`` / ``bill_items`` while the old app used
+    # ``sales`` / ``sale_items``, so they cannot share one database file.
+    # Import the old data into a fresh database next to the installed exe and
+    # leave the old database untouched.
+    target_db = install_dir / "data" / "billing.db"
+    legacy_db = local / "BillingSoftware" / "billing.db"
+    result = migrate_legacy_db(legacy_db, target_db)
+    if result.get("migrated"):
+        print("migrated legacy data:", result)
+    else:
+        print("database:", target_db, "-", result.get("reason", "ready"))
 
     desktop = powershell("[Environment]::GetFolderPath('Desktop')")
     shortcut = Path(desktop) / (APP_NAME + ".lnk")

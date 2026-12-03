@@ -10,6 +10,7 @@ from services.product_service import (
     get_all_products, get_all_categories, add_category,
     add_product, update_product, delete_product,
 )
+from services.report_service import get_product_sales
 
 UNITS = ["pcs", "kg", "g", "ltr", "ml", "box", "packet", "dozen", "bottle", "bag"]
 
@@ -19,6 +20,9 @@ class ProductPage(QWidget):
         super().__init__()
         self.editing_product_id = None
         self.init_ui()
+        # Data loads on first view so app startup stays fast.
+
+    def reload_data(self):
         self.load_categories()
         self.load_products()
 
@@ -38,6 +42,12 @@ class ProductPage(QWidget):
         header_box.addWidget(header)
         header_box.addWidget(subheader)
         outer_layout.addLayout(header_box)
+
+        # ---- Quick summary ----
+        outer_layout.addLayout(self.build_summary_cards())
+
+        # ---- Selling insights ----
+        outer_layout.addLayout(self.build_rankings())
 
         # ---- Form Card ----
         form_card = QFrame()
@@ -167,6 +177,245 @@ class ProductPage(QWidget):
         shadow.setColor(QColor(0, 0, 0, 30))
         return shadow
 
+    def build_summary_card(self, title, empty_value, empty_detail):
+        card = QFrame()
+        card.setObjectName("Card")
+        card.setGraphicsEffect(self.make_shadow())
+        card.setMinimumHeight(102)
+
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setSpacing(2)
+
+        title_label = QLabel(title)
+        title_label.setStyleSheet(
+            "font-size: 13px; font-weight: 600; color: #111827;"
+            " background: transparent;"
+        )
+        value_label = QLabel(empty_value)
+        value_label.setStyleSheet(
+            "font-size: 17px; font-weight: 700; color: #111827;"
+            " background: transparent;"
+        )
+        detail_label = QLabel(empty_detail)
+        detail_label.setStyleSheet(
+            "font-size: 11px; color: #6B7280; background: transparent;"
+        )
+
+        layout.addWidget(title_label)
+        layout.addWidget(value_label)
+        layout.addWidget(detail_label)
+        return card, value_label, detail_label
+
+    def build_summary_cards(self):
+        row = QHBoxLayout()
+        row.setSpacing(12)
+
+        top_card, self.most_sold_name, self.most_sold_details = (
+            self.build_summary_card(
+                "Top Sold Item", "No sales yet",
+                "Sell a product to see your top item here.",
+            )
+        )
+        least_card, self.least_sold_name, self.least_sold_details = (
+            self.build_summary_card(
+                "Least Sold Item", "No sales yet",
+                "Products with at least one sale appear here.",
+            )
+        )
+        low_card, self.low_stock_value, self.low_stock_details = (
+            self.build_summary_card(
+                "Low Stock", "0 item(s)", "All products have healthy stock.",
+            )
+        )
+        returned_card, self.most_returned_name, self.most_returned_details = (
+            self.build_summary_card(
+                "Most Returned Item", "No returns yet",
+                "Returned products will be highlighted here.",
+            )
+        )
+
+        for card in (top_card, least_card, low_card, returned_card):
+            row.addWidget(card, 1)
+        return row
+
+    def build_ranking_card(self, title, subtitle, accent):
+        card = QFrame()
+        card.setObjectName("Card")
+        card.setGraphicsEffect(self.make_shadow())
+
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(8)
+
+        title_label = QLabel(title)
+        title_label.setObjectName("CardTitle")
+        hint = QLabel(subtitle)
+        hint.setObjectName("HintLabel")
+        hint.setStyleSheet(f"color: {accent}; font-size: 12px; background: transparent;")
+        layout.addWidget(title_label)
+        layout.addWidget(hint)
+
+        table = QTableWidget()
+        table.setColumnCount(4)
+        table.setHorizontalHeaderLabels(["Product", "Sold", "Revenue", "Stock"])
+        table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        table.verticalHeader().setVisible(False)
+        table.setEditTriggers(QTableWidget.NoEditTriggers)
+        table.setSelectionBehavior(QTableWidget.SelectRows)
+        table.setAlternatingRowColors(True)
+        table.setShowGrid(False)
+        table.verticalHeader().setDefaultSectionSize(36)
+        table.setMinimumHeight(180)
+        layout.addWidget(table)
+        return card, table
+
+    def build_rankings(self):
+        row = QHBoxLayout()
+        row.setSpacing(18)
+
+        best_card, self.best_table = self.build_ranking_card(
+            "Best Selling Products", "Top products by quantity sold", "#16A34A"
+        )
+        least_card, self.least_table = self.build_ranking_card(
+            "Least Selling Products", "Slow movers and unsold stock", "#DC2626"
+        )
+
+        row.addWidget(best_card, 1)
+        row.addWidget(least_card, 1)
+        return row
+
+    def load_selling_insights(self, products=None):
+        if products is None:
+            try:
+                products = get_all_products()
+            except Exception:
+                products = []
+
+        try:
+            summary = get_product_sales()
+        except Exception:
+            summary = []
+
+        sold = [row for row in summary if row["net_qty"] > 0]
+        best = sorted(
+            sold,
+            key=lambda row: (row["net_qty"], row["net_revenue"]),
+            reverse=True,
+        )[:5]
+        least = sorted(
+            summary, key=lambda row: (row["net_qty"], row["net_revenue"])
+        )[:5]
+        least_sold = (
+            min(sold, key=lambda row: (row["net_qty"], row["net_revenue"]))
+            if sold
+            else None
+        )
+
+        returned = [row for row in summary if row["refunded_qty"] > 0]
+        most_returned = (
+            max(
+                returned,
+                key=lambda row: (row["refunded_qty"], row["refund_amount"]),
+            )
+            if returned
+            else None
+        )
+
+        low_stock = sorted(
+            [
+                product for product in products
+                if product.is_active and (product.stock_quantity or 0) <= 5
+            ],
+            key=lambda product: (product.stock_quantity or 0, product.name),
+        )
+
+        self.fill_ranking(self.best_table, best)
+        self.fill_ranking(self.least_table, least)
+        self.load_summary(best, least_sold, low_stock, most_returned)
+
+    def load_summary(self, best, least_sold, low_stock, most_returned):
+        value_style = (
+            "font-size: 17px; font-weight: 700; background: transparent; color: {};"
+        )
+
+        # Top sold item
+        if best:
+            top = best[0]
+            self.most_sold_name.setText(top["product_name"])
+            self.most_sold_name.setStyleSheet(value_style.format("#16A34A"))
+            self.most_sold_details.setText(
+                f"{top['net_qty']:g} sold  |  "
+                f"Rs. {top['net_revenue']:,.2f} revenue"
+            )
+        else:
+            self.most_sold_name.setText("No sales yet")
+            self.most_sold_name.setStyleSheet(value_style.format("#6B7280"))
+            self.most_sold_details.setText("Sell a product to see your top item here.")
+
+        # Least sold item (only products that have sold at least once)
+        if least_sold:
+            self.least_sold_name.setText(least_sold["product_name"])
+            self.least_sold_name.setStyleSheet(value_style.format("#D97706"))
+            self.least_sold_details.setText(
+                f"{least_sold['net_qty']:g} sold  |  "
+                f"Rs. {least_sold['net_revenue']:,.2f} revenue"
+            )
+        else:
+            self.least_sold_name.setText("No sales yet")
+            self.least_sold_name.setStyleSheet(value_style.format("#6B7280"))
+            self.least_sold_details.setText(
+                "Products with at least one sale appear here."
+            )
+
+        # Low stock
+        self.low_stock_value.setText(f"{len(low_stock)} item(s)")
+        self.low_stock_value.setStyleSheet(
+            value_style.format("#DC2626" if low_stock else "#16A34A")
+        )
+        if low_stock:
+            names = ", ".join(
+                f"{item.name} ({item.stock_quantity})" for item in low_stock[:3]
+            )
+            if len(low_stock) > 3:
+                names += f"  +{len(low_stock) - 3} more"
+            self.low_stock_details.setText(names)
+        else:
+            self.low_stock_details.setText("All products have healthy stock.")
+
+        # Most returned item
+        if most_returned:
+            self.most_returned_name.setText(most_returned["product_name"])
+            self.most_returned_name.setStyleSheet(value_style.format("#DC2626"))
+            self.most_returned_details.setText(
+                f"{most_returned['refunded_qty']:g} returned  |  "
+                f"Rs. {most_returned['refund_amount']:,.2f} refunded"
+            )
+        else:
+            self.most_returned_name.setText("No returns yet")
+            self.most_returned_name.setStyleSheet(value_style.format("#6B7280"))
+            self.most_returned_details.setText(
+                "Returned products will be highlighted here."
+            )
+
+    def fill_ranking(self, table, rows):
+        table.setRowCount(len(rows))
+        for row, item in enumerate(rows):
+            table.setItem(row, 0, QTableWidgetItem(item["product_name"]))
+            qty_item = QTableWidgetItem(f"{item['net_qty']:g}")
+            qty_item.setTextAlignment(Qt.AlignCenter)
+            table.setItem(row, 1, qty_item)
+
+            revenue_item = QTableWidgetItem(f"Rs. {item['net_revenue']:,.2f}")
+            revenue_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            table.setItem(row, 2, revenue_item)
+
+            stock_item = QTableWidgetItem(str(item["stock"]))
+            stock_item.setTextAlignment(Qt.AlignCenter)
+            if (item["stock"] or 0) <= 5:
+                stock_item.setForeground(QColor("#DC2626"))
+            table.setItem(row, 3, stock_item)
+
     # ------------------------------------------------------------------ #
     # Data loading
     # ------------------------------------------------------------------ #
@@ -217,6 +466,8 @@ class ProductPage(QWidget):
             action_layout.addWidget(edit_btn)
             action_layout.addWidget(delete_btn)
             self.table.setCellWidget(row, 6, action_widget)
+
+        self.load_selling_insights(products)
 
     # ------------------------------------------------------------------ #
     # CRUD

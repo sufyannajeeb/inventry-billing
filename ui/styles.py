@@ -77,6 +77,24 @@ QWidget {
     background: transparent;
 }
 
+/* ---------- Metric tiles ---------- */
+#MetricCard {
+    background-color: #F9FAFB;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+}
+#MetricValue {
+    font-size: 20px;
+    font-weight: 700;
+    color: #111827;
+    background: transparent;
+}
+#MetricCaption {
+    font-size: 12px;
+    color: #6B7280;
+    background: transparent;
+}
+
 /* ---------- Inputs ---------- */
 QLineEdit, QDoubleSpinBox, QSpinBox, QComboBox, QPlainTextEdit {
     background-color: #F9FAFB;

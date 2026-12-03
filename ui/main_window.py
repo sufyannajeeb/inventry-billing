@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (
 
 from ui.billing_page import BillingPage
 from ui.product_page import ProductPage
+from ui.reports_page import ReportsPage
 from ui.template_page import TemplatePage
 
 
@@ -30,10 +31,12 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.billing_page = BillingPage()
         self.inventory_page = ProductPage()
+        self.reports_page = ReportsPage()
         self.template_page = TemplatePage()
 
         self.stack.addWidget(self.scrollable(self.billing_page))
         self.stack.addWidget(self.scrollable(self.inventory_page))
+        self.stack.addWidget(self.scrollable(self.reports_page))
         self.stack.addWidget(self.scrollable(self.template_page))
         layout.addWidget(self.stack, 1)
 
@@ -68,6 +71,7 @@ class MainWindow(QMainWindow):
         self.nav_buttons = [
             QPushButton("Billing"),
             QPushButton("Inventory"),
+            QPushButton("Reports"),
             QPushButton("Bill Template"),
         ]
         for index, button in enumerate(self.nav_buttons):
@@ -89,6 +93,8 @@ class MainWindow(QMainWindow):
         if index == 0:
             self.billing_page.reload_data()
         elif index == 1:
-            self.inventory_page.load_products()
+            self.inventory_page.reload_data()
+        elif index == 2:
+            self.reports_page.refresh()
         else:
             self.template_page.load_template()

@@ -11,6 +11,7 @@ from services.bill_service import (
     BillDTO, BillItemDTO, create_bill, get_all_bills, delete_bill,
 )
 from ui import bill_document
+from ui.refund_dialog import RefundDialog
 
 
 class BillingPage(QWidget):
@@ -272,11 +273,16 @@ class BillingPage(QWidget):
             open_btn.setObjectName("EditButton")
             open_btn.clicked.connect(lambda checked, b=bill: self.open_bill(b))
 
+            return_btn = QPushButton("Return")
+            return_btn.setObjectName("EditButton")
+            return_btn.clicked.connect(lambda checked, b=bill: self.open_refund(b))
+
             delete_btn = QPushButton("Delete")
             delete_btn.setObjectName("DeleteButton")
             delete_btn.clicked.connect(lambda checked, b=bill: self.confirm_delete(b))
 
             action_layout.addWidget(open_btn)
+            action_layout.addWidget(return_btn)
             action_layout.addWidget(delete_btn)
             self.history_table.setCellWidget(row, 5, action_widget)
 
@@ -461,6 +467,26 @@ class BillingPage(QWidget):
             f"Bill {bill.bill_number} selected.\n\n"
             "Use Send to WhatsApp, Download PDF or Print to share it.",
         )
+
+    def open_refund(self, bill):
+        if not bill.id:
+            QMessageBox.warning(
+                self, "Save Bill First",
+                "Save the bill before recording a refund or return.",
+            )
+            return
+        dialog = RefundDialog(bill, self)
+        if not dialog.exec():
+            return
+        refund = dialog.created_refund
+        self.load_products()
+        self.load_history()
+        if refund:
+            QMessageBox.information(
+                self, "Refund Saved",
+                f"{refund.refund_type} {refund.refund_number} of "
+                f"Rs. {refund.amount:,.2f} saved. Stock has been updated.",
+            )
 
     def confirm_delete(self, bill):
         reply = QMessageBox.question(

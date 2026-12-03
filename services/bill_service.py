@@ -11,7 +11,7 @@ from datetime import datetime
 from sqlalchemy.orm import joinedload
 
 from database.database import get_session
-from database.models import Bill, BillItem, Product
+from database.models import Bill, BillItem, Product, Refund
 
 
 @dataclass
@@ -159,6 +159,10 @@ def delete_bill(bill_id):
         bill = session.query(Bill).filter(Bill.id == bill_id).first()
         if not bill:
             return
+        if session.query(Refund).filter(Refund.bill_id == bill_id).first():
+            raise ValueError(
+                "This bill has refunds/returns attached. Delete those first."
+            )
         for item in bill.items:
             if item.product_id:
                 product = (

@@ -28,7 +28,7 @@ class TemplatePage(QWidget):
         self.logo_path = ""
         self.accent_color = "#2563EB"
         self.init_ui()
-        self.load_template()
+        # The saved template loads when the page is opened.
 
     # ------------------------------------------------------------------ #
     # UI

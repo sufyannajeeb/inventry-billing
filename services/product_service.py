@@ -108,3 +108,18 @@ def delete_product(product_id):
         raise e
     finally:
         session.close()
+
+
+def get_low_stock_products(threshold=5):
+    """Active products at or below the stock threshold, lowest stock first."""
+    session = get_session()
+    try:
+        return (
+            session.query(Product)
+            .options(joinedload(Product.category))
+            .filter(Product.is_active == True, Product.stock_quantity <= threshold)
+            .order_by(Product.stock_quantity.asc(), Product.name.asc())
+            .all()
+        )
+    finally:
+        session.close()
