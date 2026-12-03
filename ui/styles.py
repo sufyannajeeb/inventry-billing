@@ -69,6 +69,9 @@ QWidget {
     border-radius: 12px;
     border: 1px solid #E5E7EB;
 }
+#Card:hover {
+    border: 1px solid #BFDBFE;
+}
 #CardTitle {
     font-size: 15px;
     font-weight: 600;
@@ -79,19 +82,71 @@ QWidget {
 
 /* ---------- Metric tiles ---------- */
 #MetricCard {
-    background-color: #F9FAFB;
-    border: 1px solid #E5E7EB;
-    border-radius: 10px;
+    background-color: #FFFFFF;
+    border: 1px solid #E7ECF3;
+    border-radius: 12px;
+}
+#MetricCard:hover {
+    background-color: #F8FBFF;
+    border: 1px solid #93C5FD;
 }
 #MetricValue {
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 700;
-    color: #111827;
+    color: #0F172A;
     background: transparent;
 }
 #MetricCaption {
     font-size: 12px;
     color: #6B7280;
+    background: transparent;
+}
+
+/* ---------- Dashboard extras ---------- */
+#ChartCanvas {
+    background: transparent;
+}
+#LinkButton {
+    background: transparent;
+    border: none;
+    color: #2563EB;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 6px;
+    border-radius: 6px;
+}
+#LinkButton:hover {
+    color: #1D4ED8;
+    background-color: #EFF6FF;
+}
+#QuickAction {
+    background-color: #F8FAFC;
+    border: 1px solid #E5E7EB;
+    border-radius: 8px;
+    color: #374151;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 9px 10px;
+    text-align: left;
+}
+#QuickAction:hover {
+    background-color: #EFF6FF;
+    border: 1px solid #BFDBFE;
+    color: #1D4ED8;
+}
+#QuickAction:pressed {
+    background-color: #DBEAFE;
+}
+#SectionLabel {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #94A3B8;
+    background: transparent;
+}
+#SnapshotValue {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0F172A;
     background: transparent;
 }
 

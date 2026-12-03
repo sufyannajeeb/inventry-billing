@@ -9,7 +9,9 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import func
 
 from database.database import get_session
-from database.models import Bill, BillItem, Product, Refund, RefundItem
+from database.models import (
+    Bill, BillItem, Product, Purchase, Refund, RefundItem,
+)
 
 
 # --------------------------------------------------------------------------- #
@@ -77,6 +79,7 @@ def get_product_sales(start=None, end=None):
                 "returned_cost": 0.0,
                 "unit_cost": float(product.purchase_price or 0) if product else 0.0,
                 "stock": product.stock_quantity if product else 0,
+                "reorder_level": int(product.reorder_level or 5) if product else 5,
                 "is_active": bool(product.is_active) if product else False,
             }
 
@@ -112,6 +115,9 @@ def get_product_sales(start=None, end=None):
                         float(product.purchase_price or 0) if product else 0.0
                     ),
                     "stock": product.stock_quantity if product else 0,
+                    "reorder_level": (
+                        int(product.reorder_level or 5) if product else 5
+                    ),
                     "is_active": bool(product.is_active) if product else False,
                 }
                 rows[key] = row
@@ -135,6 +141,7 @@ def get_product_sales(start=None, end=None):
                     "returned_cost": 0.0,
                     "unit_cost": float(product.purchase_price or 0),
                     "stock": product.stock_quantity,
+                    "reorder_level": int(product.reorder_level or 5),
                     "is_active": True,
                 },
             )
@@ -208,6 +215,36 @@ def get_profit_loss(start=None, end=None):
         bill_query = _apply_range(bill_query, Bill.created_at, start, end)
         gross_sales, bill_count = bill_query.one()
 
+        gst_query = session.query(func.coalesce(func.sum(Bill.tax), 0.0))
+        gst_query = _apply_range(gst_query, Bill.created_at, start, end)
+        gst_collected = gst_query.scalar() or 0.0
+
+        purchase_query = session.query(
+            func.coalesce(func.sum(Purchase.total), 0.0),
+            func.count(Purchase.id),
+            func.coalesce(func.sum(Purchase.tax), 0.0),
+        )
+        purchase_query = _apply_range(
+            purchase_query, Purchase.created_at, start, end
+        )
+        purchase_total, purchase_count, purchase_tax = purchase_query.one()
+
+        receivable_query = session.query(
+            func.coalesce(func.sum(Bill.total - Bill.paid), 0.0)
+        )
+        receivable_query = _apply_range(
+            receivable_query, Bill.created_at, start, end
+        )
+        receivable = receivable_query.scalar() or 0.0
+
+        payable_query = session.query(
+            func.coalesce(func.sum(Purchase.total - Purchase.paid), 0.0)
+        )
+        payable_query = _apply_range(
+            payable_query, Purchase.created_at, start, end
+        )
+        payable = payable_query.scalar() or 0.0
+
         refund_query = session.query(
             func.coalesce(func.sum(Refund.amount), 0.0),
             func.count(Refund.id),
@@ -261,6 +298,38 @@ def get_profit_loss(start=None, end=None):
             "margin": margin,
             "bill_count": int(bill_count or 0),
             "refund_count": int(refund_count or 0),
+            "gst_collected": float(gst_collected or 0.0),
+            "purchase_total": float(purchase_total or 0.0),
+            "purchase_count": int(purchase_count or 0),
+            "gst_paid": float(purchase_tax or 0.0),
+            "net_gst": float((gst_collected or 0.0) - (purchase_tax or 0.0)),
+            "receivable": float(receivable or 0.0),
+            "payable": float(payable or 0.0),
         }
+    finally:
+        session.close()
+
+
+def get_customer_sales(start=None, end=None, limit=10):
+    """Customers ranked by revenue for a date range."""
+    session = get_session()
+    try:
+        query = session.query(
+            func.coalesce(Bill.customer_name, "Walk-in Customer"),
+            func.count(Bill.id),
+            func.coalesce(func.sum(Bill.total), 0.0),
+        )
+        query = _apply_range(query, Bill.created_at, start, end)
+        rows = (
+            query.group_by(func.coalesce(Bill.customer_name, "Walk-in Customer"))
+            .order_by(func.sum(Bill.total).desc())
+            .limit(limit)
+            .all()
+        )
+        return [
+            {"customer_name": name, "bills": int(count or 0),
+             "revenue": float(revenue or 0.0)}
+            for name, count, revenue in rows
+        ]
     finally:
         session.close()

@@ -94,6 +94,11 @@ class ProductPage(QWidget):
         self.stock_input.setMaximum(1_000_000)
         self.stock_input.setButtonSymbols(QSpinBox.NoButtons)
 
+        self.reorder_input = QSpinBox()
+        self.reorder_input.setMaximum(1_000_000)
+        self.reorder_input.setValue(5)
+        self.reorder_input.setButtonSymbols(QSpinBox.NoButtons)
+
         self.unit_input = QComboBox()
         self.unit_input.setEditable(True)
         self.unit_input.addItems(UNITS)
@@ -118,6 +123,7 @@ class ProductPage(QWidget):
         form_layout.addRow("Purchase Price", self.purchase_input)
         form_layout.addRow("GST", self.gst_input)
         form_layout.addRow("Stock Quantity", self.stock_input)
+        form_layout.addRow("Reorder Level", self.reorder_input)
         form_layout.addRow("Unit", self.unit_input)
 
         form_card_layout.addLayout(form_layout)
@@ -154,9 +160,9 @@ class ProductPage(QWidget):
         table_card_layout.addWidget(table_title)
 
         self.table = QTableWidget()
-        self.table.setColumnCount(7)
+        self.table.setColumnCount(8)
         self.table.setHorizontalHeaderLabels(
-            ["ID", "Name", "Barcode", "Category", "Price", "Stock", "Actions"]
+            ["ID", "Name", "Barcode", "Category", "Price", "Stock", "Reorder", "Actions"]
         )
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table.verticalHeader().setVisible(False)
@@ -325,7 +331,9 @@ class ProductPage(QWidget):
         low_stock = sorted(
             [
                 product for product in products
-                if product.is_active and (product.stock_quantity or 0) <= 5
+                if product.is_active
+                and (product.stock_quantity or 0)
+                <= (product.reorder_level or 5)
             ],
             key=lambda product: (product.stock_quantity or 0, product.name),
         )
@@ -412,7 +420,7 @@ class ProductPage(QWidget):
 
             stock_item = QTableWidgetItem(str(item["stock"]))
             stock_item.setTextAlignment(Qt.AlignCenter)
-            if (item["stock"] or 0) <= 5:
+            if (item["stock"] or 0) <= item.get("reorder_level", 5):
                 stock_item.setForeground(QColor("#DC2626"))
             table.setItem(row, 3, stock_item)
 
@@ -443,11 +451,15 @@ class ProductPage(QWidget):
             self.table.setItem(row, 4, QTableWidgetItem(f"Rs. {p.price:,.2f}"))
 
             stock_item = QTableWidgetItem(str(p.stock_quantity))
-            if p.stock_quantity <= 5:
+            if (p.stock_quantity or 0) <= (p.reorder_level or 5):
                 stock_item.setForeground(QColor("#DC2626"))
             self.table.setItem(row, 5, stock_item)
 
-            for col in [0, 4, 5]:
+            reorder_item = QTableWidgetItem(str(p.reorder_level or 5))
+            reorder_item.setTextAlignment(Qt.AlignCenter)
+            self.table.setItem(row, 6, reorder_item)
+
+            for col in [0, 4, 5, 6]:
                 self.table.item(row, col).setTextAlignment(Qt.AlignCenter)
 
             action_widget = QWidget()
@@ -465,7 +477,7 @@ class ProductPage(QWidget):
 
             action_layout.addWidget(edit_btn)
             action_layout.addWidget(delete_btn)
-            self.table.setCellWidget(row, 6, action_widget)
+            self.table.setCellWidget(row, 7, action_widget)
 
         self.load_selling_insights(products)
 
@@ -491,6 +503,7 @@ class ProductPage(QWidget):
         purchase = self.purchase_input.value()
         gst = self.gst_input.value()
         stock = self.stock_input.value()
+        reorder = self.reorder_input.value()
         unit = self.unit_input.currentText().strip() or "pcs"
         category_id = self.category_input.currentData()
 
@@ -504,7 +517,7 @@ class ProductPage(QWidget):
                     self.editing_product_id, name=name, price=price,
                     stock_quantity=stock, barcode=barcode, category_id=category_id,
                     purchase_price=purchase, gst_percent=gst, unit=unit,
-                    hsn_code=hsn,
+                    hsn_code=hsn, reorder_level=reorder,
                 )
                 QMessageBox.information(self, "Updated", "Product updated successfully.")
             else:
@@ -512,6 +525,7 @@ class ProductPage(QWidget):
                     name=name, price=price, stock_quantity=stock, barcode=barcode,
                     category_id=category_id, purchase_price=purchase,
                     gst_percent=gst, unit=unit, hsn_code=hsn,
+                    reorder_level=reorder,
                 )
                 QMessageBox.information(self, "Added", "Product added successfully.")
 
@@ -530,6 +544,7 @@ class ProductPage(QWidget):
         self.purchase_input.setValue(product.purchase_price or 0.0)
         self.gst_input.setValue(product.gst_percent or 0.0)
         self.stock_input.setValue(product.stock_quantity or 0)
+        self.reorder_input.setValue(product.reorder_level or 5)
         self.unit_input.setCurrentText(product.unit or "pcs")
         index = self.category_input.findData(product.category_id)
         self.category_input.setCurrentIndex(index if index >= 0 else 0)
@@ -554,6 +569,7 @@ class ProductPage(QWidget):
         self.purchase_input.setValue(0)
         self.gst_input.setValue(0)
         self.stock_input.setValue(0)
+        self.reorder_input.setValue(5)
         self.unit_input.setCurrentText("pcs")
         self.category_input.setCurrentIndex(0)
         self.save_btn.setText("Add Product")

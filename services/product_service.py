@@ -1,3 +1,4 @@
+from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 
 from database.database import get_session
@@ -46,13 +47,15 @@ def add_category(name):
 
 
 def add_product(name, price, stock_quantity, barcode=None, category_id=None,
-                 purchase_price=0.0, gst_percent=0.0, unit="pcs", hsn_code=None):
+                 purchase_price=0.0, gst_percent=0.0, unit="pcs", hsn_code=None,
+                 reorder_level=5):
     session = get_session()
     try:
         product = Product(
             name=name,
             price=price,
             stock_quantity=stock_quantity,
+            reorder_level=reorder_level,
             barcode=barcode if barcode else None,
             category_id=category_id,
             purchase_price=purchase_price,
@@ -72,7 +75,7 @@ def add_product(name, price, stock_quantity, barcode=None, category_id=None,
 
 def update_product(product_id, name, price, stock_quantity, barcode=None,
                     category_id=None, purchase_price=0.0, gst_percent=0.0,
-                    unit="pcs", hsn_code=None):
+                    unit="pcs", hsn_code=None, reorder_level=5):
     session = get_session()
     try:
         product = session.query(Product).filter(Product.id == product_id).first()
@@ -81,6 +84,7 @@ def update_product(product_id, name, price, stock_quantity, barcode=None,
         product.name = name
         product.price = price
         product.stock_quantity = stock_quantity
+        product.reorder_level = reorder_level
         product.barcode = barcode if barcode else None
         product.category_id = category_id
         product.purchase_price = purchase_price
@@ -110,16 +114,26 @@ def delete_product(product_id):
         session.close()
 
 
-def get_low_stock_products(threshold=5):
-    """Active products at or below the stock threshold, lowest stock first."""
+def get_low_stock_products(threshold=None):
+    """Active products at or below their reorder level, lowest stock first.
+
+    Pass an integer ``threshold`` to use one fixed limit for every product.
+    """
     session = get_session()
     try:
-        return (
-            session.query(Product)
-            .options(joinedload(Product.category))
-            .filter(Product.is_active == True, Product.stock_quantity <= threshold)
-            .order_by(Product.stock_quantity.asc(), Product.name.asc())
-            .all()
-        )
+        query = session.query(Product).options(joinedload(Product.category))
+        if threshold is None:
+            query = query.filter(
+                Product.is_active == True,
+                Product.stock_quantity
+                <= func.coalesce(Product.reorder_level, 5),
+            )
+        else:
+            query = query.filter(
+                Product.is_active == True, Product.stock_quantity <= threshold
+            )
+        return query.order_by(
+            Product.stock_quantity.asc(), Product.name.asc()
+        ).all()
     finally:
         session.close()

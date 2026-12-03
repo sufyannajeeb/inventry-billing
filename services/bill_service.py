@@ -11,7 +11,7 @@ from datetime import datetime
 from sqlalchemy.orm import joinedload
 
 from database.database import get_session
-from database.models import Bill, BillItem, Product, Refund
+from database.models import Bill, BillItem, Party, Payment, Product, Refund
 
 
 @dataclass
@@ -32,7 +32,17 @@ class BillDTO:
     created_at: datetime | None
     subtotal: float
     total: float
+    tax: float = 0.0
+    discount: float = 0.0
+    paid: float = 0.0
+    payment_mode: str = "Cash"
+    party_id: int | None = None
+    notes: str = ""
     items: list[BillItemDTO] = field(default_factory=list)
+
+    @property
+    def due(self):
+        return max((self.total or 0.0) - (self.paid or 0.0), 0.0)
 
 
 def _to_dto(bill):
@@ -54,41 +64,73 @@ def _to_dto(bill):
         created_at=bill.created_at,
         subtotal=bill.subtotal,
         total=bill.total,
+        tax=bill.tax or 0.0,
+        discount=bill.discount or 0.0,
+        paid=bill.paid or 0.0,
+        payment_mode=bill.payment_mode or "Cash",
+        party_id=bill.party_id,
+        notes=bill.notes or "",
         items=items,
     )
 
 
 def generate_bill_number(session):
     """Sequential, human friendly bill number: INV-00001."""
+    from services.settings_service import get_template
+
+    prefix = get_template().get("prefix") or "INV-"
     last = session.query(Bill).order_by(Bill.id.desc()).first()
     next_id = (last.id + 1) if last else 1
-    return f"INV-{next_id:05d}"
+    return f"{prefix}{next_id:05d}"
 
 
-def create_bill(customer_name, customer_phone, items):
+def create_bill(customer_name, customer_phone, items, party_id=None,
+                discount=0.0, tax=None, paid=None, payment_mode="Cash",
+                notes=""):
     """Persist a bill, deduct stock and return a BillDTO.
 
-    `items` is a list of dicts: {product_id, product_name, quantity, price}.
+    `items` is a list of dicts: {product_id, product_name, quantity, price,
+    gst_percent}. The GST percent is optional and defaults to zero.
     """
     session = get_session()
     try:
         if not items:
             raise ValueError("Cannot create a bill without any items.")
 
+        party = (
+            session.query(Party).filter(Party.id == party_id).first()
+            if party_id
+            else None
+        )
+        customer_name = (customer_name or "").strip()
+        if party:
+            customer_name = customer_name or party.name
+            customer_phone = customer_phone or party.phone or ""
+        customer_phone = (customer_phone or "").strip()
+
         bill = Bill(
             bill_number=generate_bill_number(session),
-            customer_name=(customer_name or "").strip() or "Walk-in Customer",
-            customer_phone=(customer_phone or "").strip(),
+            party_id=party.id if party else None,
+            customer_name=customer_name or "Walk-in Customer",
+            customer_phone=customer_phone,
             subtotal=0.0,
+            tax=0.0,
+            discount=float(discount or 0.0),
             total=0.0,
+            paid=0.0,
+            payment_mode=payment_mode or "Cash",
+            notes=(notes or "").strip(),
         )
 
         subtotal = 0.0
+        computed_tax = 0.0
         for row in items:
             quantity = int(row["quantity"])
             price = float(row["price"])
+            gst_percent = float(row.get("gst_percent") or 0.0)
             line_total = quantity * price
             subtotal += line_total
+            computed_tax += line_total * gst_percent / 100.0
 
             bill.items.append(
                 BillItem(
@@ -110,8 +152,16 @@ def create_bill(customer_name, customer_phone, items):
                         0, (product.stock_quantity or 0) - quantity
                     )
 
+        if tax is None:
+            tax = computed_tax
+        bill.tax = float(tax or 0.0)
         bill.subtotal = subtotal
-        bill.total = subtotal
+        bill.total = max(
+            0.0, subtotal + bill.tax - bill.discount
+        )
+        if paid is None:
+            paid = 0.0 if (payment_mode or "Cash") == "Credit" else bill.total
+        bill.paid = float(paid or 0.0)
 
         session.add(bill)
         session.commit()
@@ -124,16 +174,17 @@ def create_bill(customer_name, customer_phone, items):
         session.close()
 
 
-def get_all_bills():
+def get_all_bills(limit=None):
     session = get_session()
     try:
-        bills = (
+        query = (
             session.query(Bill)
             .options(joinedload(Bill.items))
             .order_by(Bill.id.desc())
-            .all()
         )
-        return [_to_dto(b) for b in bills]
+        if limit:
+            query = query.limit(limit)
+        return [_to_dto(b) for b in query.all()]
     finally:
         session.close()
 
@@ -174,6 +225,9 @@ def delete_bill(bill_id):
                     product.stock_quantity = (
                         product.stock_quantity or 0
                     ) + item.quantity
+        session.query(Payment).filter(
+            Payment.kind == "sale", Payment.ref_id == bill_id
+        ).delete(synchronize_session=False)
         session.delete(bill)
         session.commit()
     except Exception:

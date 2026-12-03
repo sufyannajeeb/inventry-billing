@@ -1,5 +1,5 @@
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QComboBox,
     QPushButton, QTableWidget, QTableWidgetItem, QMessageBox, QSpinBox,
@@ -7,8 +7,9 @@ from PySide6.QtWidgets import (
 )
 
 from services.product_service import get_all_products
+from services.party_service import get_parties, resolve_party
 from services.bill_service import (
-    BillDTO, BillItemDTO, create_bill, get_all_bills, delete_bill,
+    BillDTO, BillItemDTO, create_bill, delete_bill,
 )
 from ui import bill_document
 from ui.refund_dialog import RefundDialog
@@ -17,9 +18,13 @@ from ui.refund_dialog import RefundDialog
 class BillingPage(QWidget):
     def __init__(self):
         super().__init__()
-        self.cart = []              # list of {product_id, product_name, quantity, price}
+        self.cart = []              # list of {product_id, product_name, quantity, price, gst_percent}
         self.current_bill = None    # BillDTO that the action buttons operate on
+        self.bills = []             # currently displayed recent bills
         self._products = []
+        self._customers = []
+        self._auto_paid = True
+        self._updating_paid = False
         self.init_ui()
         self.reload_data()
 
@@ -44,7 +49,8 @@ class BillingPage(QWidget):
         outer.addWidget(self._build_customer_card())
         outer.addWidget(self._build_items_card())
         outer.addWidget(self._build_actions_card())
-        outer.addWidget(self._build_history_card(), 1)
+
+        self._setup_shortcuts()
 
     def make_shadow(self):
         shadow = QGraphicsDropShadowEffect()
@@ -74,12 +80,15 @@ class BillingPage(QWidget):
         form.setSpacing(12)
         form.setLabelAlignment(Qt.AlignRight)
 
-        self.customer_name_input = QLineEdit()
-        self.customer_name_input.setPlaceholderText("Walk-in Customer")
+        self.customer_combo = QComboBox()
+        self.customer_combo.setEditable(True)
+        self.customer_combo.setMinimumWidth(300)
+        self.customer_combo.lineEdit().setPlaceholderText("Walk-in Customer")
+        self.customer_combo.activated.connect(self.on_customer_selected)
         self.customer_phone_input = QLineEdit()
         self.customer_phone_input.setPlaceholderText("e.g. 9876543210 (used for WhatsApp)")
 
-        form.addRow("Customer Name", self.customer_name_input)
+        form.addRow("Customer", self.customer_combo)
         form.addRow("Phone Number", self.customer_phone_input)
         layout.addLayout(form)
         return card
@@ -103,13 +112,19 @@ class BillingPage(QWidget):
 
         self.qty_input = QSpinBox()
         self.qty_input.setRange(1, 1_000_000)
-        self.qty_input.setButtonSymbols(QSpinBox.NoButtons)
+        self.qty_input.setButtonSymbols(QSpinBox.PlusMinus)
         self.qty_input.setPrefix("Qty  ")
 
         self.price_input = QDoubleSpinBox()
         self.price_input.setRange(0, 1_000_000)
         self.price_input.setPrefix("Rs. ")
         self.price_input.setButtonSymbols(QDoubleSpinBox.NoButtons)
+
+        self.gst_input = QDoubleSpinBox()
+        self.gst_input.setRange(0, 100)
+        self.gst_input.setDecimals(2)
+        self.gst_input.setSuffix(" %")
+        self.gst_input.setButtonSymbols(QDoubleSpinBox.NoButtons)
 
         add_btn = QPushButton("Add Item")
         add_btn.setObjectName("PrimaryButton")
@@ -118,6 +133,7 @@ class BillingPage(QWidget):
         add_row.addWidget(self.product_combo, 3)
         add_row.addWidget(self.qty_input, 1)
         add_row.addWidget(self.price_input, 1)
+        add_row.addWidget(self.gst_input, 1)
         add_row.addWidget(add_btn)
         layout.addLayout(add_row)
 
@@ -126,9 +142,9 @@ class BillingPage(QWidget):
         layout.addWidget(self.stock_hint)
 
         self.cart_table = QTableWidget()
-        self.cart_table.setColumnCount(5)
+        self.cart_table.setColumnCount(6)
         self.cart_table.setHorizontalHeaderLabels(
-            ["Item", "Qty", "Price", "Line Total", "Actions"]
+            ["Item", "Qty", "Price", "GST %", "Line Total", "Actions"]
         )
         self.cart_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.cart_table.verticalHeader().setVisible(False)
@@ -138,17 +154,52 @@ class BillingPage(QWidget):
         self.cart_table.setShowGrid(False)
         self.cart_table.verticalHeader().setDefaultSectionSize(42)
         self.cart_table.setMinimumHeight(150)
+        self.cart_table.keyPressEvent = self._cart_key_press
         layout.addWidget(self.cart_table)
 
-        total_row = QHBoxLayout()
-        total_row.addStretch()
-        caption = QLabel("Total")
-        caption.setObjectName("TotalCaption")
+        summary_row = QHBoxLayout()
+        summary_row.setSpacing(18)
+        self.subtotal_value = QLabel("Rs. 0.00")
+        self.tax_value = QLabel("Rs. 0.00")
         self.total_value = QLabel("Rs. 0.00")
         self.total_value.setObjectName("TotalValue")
-        total_row.addWidget(caption)
-        total_row.addWidget(self.total_value)
-        layout.addLayout(total_row)
+        summary_row.addWidget(QLabel("Subtotal"))
+        summary_row.addWidget(self.subtotal_value)
+        summary_row.addWidget(QLabel("GST"))
+        summary_row.addWidget(self.tax_value)
+        summary_row.addStretch()
+        summary_row.addWidget(QLabel("Total"))
+        summary_row.addWidget(self.total_value)
+        layout.addLayout(summary_row)
+
+        payment_row = QHBoxLayout()
+        payment_row.setSpacing(10)
+        self.discount_input = QDoubleSpinBox()
+        self.discount_input.setRange(0, 1_000_000)
+        self.discount_input.setPrefix("Discount Rs. ")
+        self.discount_input.setButtonSymbols(QDoubleSpinBox.NoButtons)
+        self.discount_input.valueChanged.connect(self.refresh_cart)
+
+        self.paid_input = QDoubleSpinBox()
+        self.paid_input.setRange(0, 1_000_000)
+        self.paid_input.setPrefix("Paid Rs. ")
+        self.paid_input.setButtonSymbols(QDoubleSpinBox.NoButtons)
+        self.paid_input.valueChanged.connect(self._paid_changed)
+
+        self.mode_combo = QComboBox()
+        self.mode_combo.addItems(["Cash", "UPI", "Card", "Bank", "Credit"])
+        self.mode_combo.currentTextChanged.connect(self._mode_changed)
+
+        self.balance_label = QLabel("Balance due  Rs. 0.00")
+        self.balance_label.setObjectName("HintLabel")
+
+        payment_row.addWidget(self.discount_input)
+        payment_row.addWidget(self.paid_input)
+        payment_row.addWidget(QLabel("Mode"))
+        payment_row.addWidget(self.mode_combo)
+        payment_row.addWidget(self.balance_label)
+        payment_row.addStretch()
+        layout.addLayout(payment_row)
 
         return card
 
@@ -186,6 +237,10 @@ class BillingPage(QWidget):
         self.preview_btn.setObjectName("SecondaryButton")
         self.preview_btn.clicked.connect(self.preview_pdf)
 
+        self.return_btn = QPushButton("Return / Refund")
+        self.return_btn.setObjectName("SecondaryButton")
+        self.return_btn.clicked.connect(self.return_current_bill)
+
         # Two tidy rows so the buttons never get squeezed together.
         row_one = QHBoxLayout()
         row_one.setSpacing(10)
@@ -200,46 +255,70 @@ class BillingPage(QWidget):
         row_two.addWidget(self.download_btn)
         row_two.addWidget(self.print_btn)
         row_two.addWidget(self.open_whatsapp_btn)
+        row_two.addWidget(self.return_btn)
         row_two.addStretch()
 
         layout.addLayout(row_one)
         layout.addLayout(row_two)
-        return card
 
-    def _build_history_card(self):
-        card = self._card()
-        layout = QVBoxLayout(card)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(12)
-
-        title = QLabel("Recent Bills")
-        title.setObjectName("CardTitle")
-        layout.addWidget(title)
-
-        self.history_table = QTableWidget()
-        self.history_table.setColumnCount(6)
-        self.history_table.setHorizontalHeaderLabels(
-            ["Bill No", "Customer", "Phone", "Total", "Date", "Actions"]
+        hint = QLabel(
+            "Shortcuts: F2 Product  ·  F3 Qty  ·  F4 Price  ·  "
+            "F5 Save  ·  F6 New  ·  F7 Preview  ·  F8 Print  ·  "
+            "F9 WhatsApp  ·  Delete removes selected item"
         )
-        self.history_table.horizontalHeader().setSectionResizeMode(
-            1, QHeaderView.Stretch
-        )
-        self.history_table.verticalHeader().setVisible(False)
-        self.history_table.setEditTriggers(QTableWidget.NoEditTriggers)
-        self.history_table.setSelectionBehavior(QTableWidget.SelectRows)
-        self.history_table.setAlternatingRowColors(True)
-        self.history_table.setShowGrid(False)
-        self.history_table.verticalHeader().setDefaultSectionSize(44)
-        self.history_table.setMinimumHeight(150)
-        layout.addWidget(self.history_table)
+        hint.setObjectName("HintLabel")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
         return card
 
     # ------------------------------------------------------------------ #
     # Data loading
     # ------------------------------------------------------------------ #
     def reload_data(self):
+        self.load_customers()
         self.load_products()
-        self.load_history()
+
+    def _setup_shortcuts(self):
+        shortcuts = (
+            ("F2", lambda: self.product_combo.setFocus()),
+            ("F3", lambda: self.qty_input.setFocus()),
+            ("F4", lambda: self.price_input.setFocus()),
+            ("F5", self.save_bill),
+            ("F6", self.new_bill),
+            ("F7", self.preview_pdf),
+            ("F8", self.print_bill),
+            ("F9", self.send_whatsapp),
+            ("Ctrl+S", self.save_bill),
+            ("Ctrl+N", self.new_bill),
+            ("Ctrl+P", self.print_bill),
+        )
+        for key, callback in shortcuts:
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.activated.connect(callback)
+
+    def load_customers(self):
+        current = self.customer_combo.currentText().strip()
+        try:
+            self._customers = get_parties("customer")
+        except Exception:
+            self._customers = []
+        self.customer_combo.blockSignals(True)
+        self.customer_combo.clear()
+        self.customer_combo.addItem("Walk-in Customer", None)
+        for party in self._customers:
+            self.customer_combo.addItem(party.name, party.id)
+        if current:
+            self.customer_combo.setCurrentText(current)
+        else:
+            self.customer_combo.setCurrentIndex(0)
+        self.customer_combo.blockSignals(False)
+
+    def on_customer_selected(self, _index):
+        party_id = self.customer_combo.currentData()
+        party = next(
+            (item for item in self._customers if item.id == party_id), None
+        )
+        self.customer_phone_input.setText(party.phone if party else "")
 
     def load_products(self):
         self._products = get_all_products()
@@ -250,42 +329,6 @@ class BillingPage(QWidget):
         self.product_combo.blockSignals(False)
         self.on_product_changed()
 
-    def load_history(self):
-        bills = get_all_bills()
-        self.history_table.setRowCount(len(bills))
-        for row, bill in enumerate(bills):
-            self.history_table.setItem(row, 0, QTableWidgetItem(bill.bill_number))
-            self.history_table.setItem(row, 1, QTableWidgetItem(bill.customer_name))
-            self.history_table.setItem(row, 2, QTableWidgetItem(bill.customer_phone or "-"))
-            self.history_table.setItem(row, 3, QTableWidgetItem(f"Rs. {bill.total:,.2f}"))
-            created = bill.created_at.strftime("%d-%b-%Y %I:%M %p") if bill.created_at else "-"
-            self.history_table.setItem(row, 4, QTableWidgetItem(created))
-
-            for col in [0, 3, 4]:
-                self.history_table.item(row, col).setTextAlignment(Qt.AlignCenter)
-
-            action_widget = QWidget()
-            action_layout = QHBoxLayout(action_widget)
-            action_layout.setContentsMargins(8, 4, 8, 4)
-            action_layout.setSpacing(6)
-
-            open_btn = QPushButton("Open")
-            open_btn.setObjectName("EditButton")
-            open_btn.clicked.connect(lambda checked, b=bill: self.open_bill(b))
-
-            return_btn = QPushButton("Return")
-            return_btn.setObjectName("EditButton")
-            return_btn.clicked.connect(lambda checked, b=bill: self.open_refund(b))
-
-            delete_btn = QPushButton("Delete")
-            delete_btn.setObjectName("DeleteButton")
-            delete_btn.clicked.connect(lambda checked, b=bill: self.confirm_delete(b))
-
-            action_layout.addWidget(open_btn)
-            action_layout.addWidget(return_btn)
-            action_layout.addWidget(delete_btn)
-            self.history_table.setCellWidget(row, 5, action_widget)
-
     # ------------------------------------------------------------------ #
     # Cart handling
     # ------------------------------------------------------------------ #
@@ -295,6 +338,7 @@ class BillingPage(QWidget):
             self.stock_hint.setText("")
             return
         self.price_input.setValue(product.price or 0.0)
+        self.gst_input.setValue(float(product.gst_percent or 0.0))
         self.qty_input.setValue(1)
         self.stock_hint.setText(
             f"In stock: {product.stock_quantity} {product.unit or 'pcs'}"
@@ -315,6 +359,7 @@ class BillingPage(QWidget):
 
         quantity = self.qty_input.value()
         price = self.price_input.value()
+        gst_percent = self.gst_input.value()
 
         if quantity > (product.stock_quantity or 0):
             QMessageBox.warning(
@@ -327,6 +372,7 @@ class BillingPage(QWidget):
         for item in self.cart:
             if item["product_id"] == product.id and item["price"] == price:
                 item["quantity"] += quantity
+                item["gst_percent"] = gst_percent
                 break
         else:
             self.cart.append({
@@ -334,6 +380,7 @@ class BillingPage(QWidget):
                 "product_name": product.name,
                 "quantity": quantity,
                 "price": price,
+                "gst_percent": gst_percent,
             })
 
         self.current_bill = None
@@ -341,10 +388,12 @@ class BillingPage(QWidget):
 
     def refresh_cart(self):
         self.cart_table.setRowCount(len(self.cart))
-        total = 0.0
+        subtotal = 0.0
+        tax = 0.0
         for row, item in enumerate(self.cart):
             line_total = item["quantity"] * item["price"]
-            total += line_total
+            subtotal += line_total
+            tax += line_total * (item.get("gst_percent") or 0.0) / 100.0
 
             self.cart_table.setItem(row, 0, QTableWidgetItem(item["product_name"]))
             qty_item = QTableWidgetItem(str(item["quantity"]))
@@ -353,9 +402,12 @@ class BillingPage(QWidget):
             price_item = QTableWidgetItem(f"Rs. {item['price']:,.2f}")
             price_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             self.cart_table.setItem(row, 2, price_item)
+            gst_item = QTableWidgetItem(f"{item.get('gst_percent', 0):g}")
+            gst_item.setTextAlignment(Qt.AlignCenter)
+            self.cart_table.setItem(row, 3, gst_item)
             total_item = QTableWidgetItem(f"Rs. {line_total:,.2f}")
             total_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            self.cart_table.setItem(row, 3, total_item)
+            self.cart_table.setItem(row, 4, total_item)
 
             remove_btn = QPushButton("Remove")
             remove_btn.setObjectName("DeleteButton")
@@ -366,15 +418,59 @@ class BillingPage(QWidget):
             wrapper_layout = QHBoxLayout(wrapper)
             wrapper_layout.setContentsMargins(8, 4, 8, 4)
             wrapper_layout.addWidget(remove_btn)
-            self.cart_table.setCellWidget(row, 4, wrapper)
+            self.cart_table.setCellWidget(row, 5, wrapper)
 
+        discount = self.discount_input.value()
+        total = max(0.0, subtotal + tax - discount)
+        self.subtotal_value.setText(f"Rs. {subtotal:,.2f}")
+        self.tax_value.setText(f"Rs. {tax:,.2f}")
         self.total_value.setText(f"Rs. {total:,.2f}")
+        if self._auto_paid:
+            self._updating_paid = True
+            self.paid_input.setValue(0 if self.mode_combo.currentText() == "Credit" else total)
+            self._updating_paid = False
+        self._update_balance(total)
+
+    def _update_balance(self, total=None):
+        if total is None:
+            subtotal = sum(i["quantity"] * i["price"] for i in self.cart)
+            tax = sum(
+                i["quantity"] * i["price"] * (i.get("gst_percent") or 0.0) / 100.0
+                for i in self.cart
+            )
+            total = max(0.0, subtotal + tax - self.discount_input.value())
+        due = max(0.0, total - self.paid_input.value())
+        self.balance_label.setText(f"Balance due  Rs. {due:,.2f}")
+
+    def _paid_changed(self):
+        if self._updating_paid:
+            return
+        self._auto_paid = False
+        self._update_balance()
+
+    def _mode_changed(self, mode):
+        if mode == "Credit":
+            self._auto_paid = True
+            self._updating_paid = True
+            self.paid_input.setValue(0)
+            self._updating_paid = False
+            self._update_balance()
+        elif self._auto_paid:
+            self.refresh_cart()
 
     def remove_item(self, index):
         if 0 <= index < len(self.cart):
             del self.cart[index]
             self.current_bill = None
             self.refresh_cart()
+
+    def _cart_key_press(self, event):
+        if event.key() in (Qt.Key_Delete, Qt.Key_Backspace):
+            row = self.cart_table.currentRow()
+            if 0 <= row < len(self.cart):
+                self.remove_item(row)
+                return
+        QTableWidget.keyPressEvent(self.cart_table, event)
 
     # ------------------------------------------------------------------ #
     # Actions
@@ -383,11 +479,38 @@ class BillingPage(QWidget):
         if not self.cart:
             QMessageBox.warning(self, "Empty Bill", "Add at least one item.")
             return
+        customer_name = self.customer_combo.currentText().strip()
+        customer_phone = self.customer_phone_input.text().strip()
+        subtotal = sum(i["quantity"] * i["price"] for i in self.cart)
+        tax = sum(
+            i["quantity"] * i["price"] * (i.get("gst_percent") or 0.0) / 100.0
+            for i in self.cart
+        )
+        discount = self.discount_input.value()
+        total = max(0.0, subtotal + tax - discount)
+        paid = self.paid_input.value()
+        mode = self.mode_combo.currentText()
+        if paid > total + 0.004:
+            QMessageBox.warning(
+                self, "Invalid Paid Amount",
+                "Paid amount cannot be more than the bill total.",
+            )
+            return
         try:
+            party_id = None
+            if customer_name and customer_name.casefold() != "walk-in":
+                party_id = resolve_party(
+                    "customer", customer_name, customer_phone
+                )
             bill = create_bill(
-                self.customer_name_input.text().strip(),
-                self.customer_phone_input.text().strip(),
+                customer_name,
+                customer_phone,
                 self.cart,
+                party_id=party_id,
+                discount=discount,
+                tax=tax,
+                paid=paid,
+                payment_mode=mode,
             )
         except Exception as error:
             QMessageBox.critical(self, "Error", str(error))
@@ -395,9 +518,11 @@ class BillingPage(QWidget):
 
         self.current_bill = bill
         self.cart = []
+        self.discount_input.setValue(0)
+        self._auto_paid = True
         self.refresh_cart()
+        self.load_customers()
         self.load_products()
-        self.load_history()
         QMessageBox.information(
             self, "Bill Saved", f"Bill {bill.bill_number} saved successfully."
         )
@@ -409,14 +534,26 @@ class BillingPage(QWidget):
         if not self.cart:
             return None
         subtotal = sum(i["quantity"] * i["price"] for i in self.cart)
+        tax = sum(
+            i["quantity"] * i["price"] * (i.get("gst_percent") or 0.0) / 100.0
+            for i in self.cart
+        )
+        discount = self.discount_input.value()
+        total = max(0.0, subtotal + tax - discount)
         return BillDTO(
             id=None,
             bill_number="DRAFT",
-            customer_name=self.customer_name_input.text().strip() or "Walk-in Customer",
+            customer_name=(
+                self.customer_combo.currentText().strip() or "Walk-in Customer"
+            ),
             customer_phone=self.customer_phone_input.text().strip(),
             created_at=None,
             subtotal=subtotal,
-            total=subtotal,
+            total=total,
+            tax=tax,
+            discount=discount,
+            paid=self.paid_input.value(),
+            payment_mode=self.mode_combo.currentText(),
             items=[
                 BillItemDTO(
                     product_id=i["product_id"],
@@ -468,6 +605,17 @@ class BillingPage(QWidget):
             "Use Send to WhatsApp, Download PDF or Print to share it.",
         )
 
+    def return_current_bill(self):
+        bill = self.current_bill
+        if not bill or not bill.id:
+            QMessageBox.information(
+                self, "Select a Bill",
+                "Open or save a bill first, then use Return / Refund.\n"
+                "You can also open a return from Sales History by double-clicking a bill.",
+            )
+            return
+        self.open_refund(bill)
+
     def open_refund(self, bill):
         if not bill.id:
             QMessageBox.warning(
@@ -480,7 +628,6 @@ class BillingPage(QWidget):
             return
         refund = dialog.created_refund
         self.load_products()
-        self.load_history()
         if refund:
             QMessageBox.information(
                 self, "Refund Saved",
@@ -504,11 +651,13 @@ class BillingPage(QWidget):
         if self.current_bill and self.current_bill.id == bill.id:
             self.current_bill = None
         self.load_products()
-        self.load_history()
 
     def new_bill(self):
         self.cart = []
         self.current_bill = None
-        self.customer_name_input.clear()
+        self.customer_combo.setCurrentIndex(0)
         self.customer_phone_input.clear()
+        self.discount_input.setValue(0)
+        self._auto_paid = True
+        self.mode_combo.setCurrentText("Cash")
         self.refresh_cart()

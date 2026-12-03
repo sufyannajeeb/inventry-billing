@@ -9,7 +9,9 @@ from PySide6.QtWidgets import (
 )
 
 from services.refund_service import delete_refund, get_all_refunds
-from services.report_service import get_product_sales, get_profit_loss
+from services.report_service import (
+    get_customer_sales, get_product_sales, get_profit_loss,
+)
 
 
 def _money(value):
@@ -65,6 +67,7 @@ class ReportsPage(QWidget):
         outer.addWidget(self.build_top_product_card())
         outer.addWidget(self.build_profit_loss_card())
         outer.addWidget(self.build_product_card())
+        outer.addWidget(self.build_customer_card())
         outer.addWidget(self.build_refunds_card())
 
     def build_filter_card(self):
@@ -143,6 +146,12 @@ class ReportsPage(QWidget):
             ("gross_sales", "Gross Sales"),
             ("refunds", "Refunds & Returns"),
             ("net_revenue", "Net Revenue"),
+            ("purchases", "Stock Purchases"),
+            ("gst", "GST Collected"),
+            ("gst_paid", "GST Paid"),
+            ("net_gst", "Net GST Payable"),
+            ("receivable", "Receivable"),
+            ("payable", "Payable"),
             ("cost", "Cost of Goods Sold"),
             ("profit", "Net Profit"),
             ("margin", "Profit Margin"),
@@ -267,6 +276,34 @@ class ReportsPage(QWidget):
         layout.addWidget(self.product_table)
         return card
 
+    def build_customer_card(self):
+        card = self.card()
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setSpacing(10)
+
+        title = QLabel("Top Customers")
+        title.setObjectName("CardTitle")
+        layout.addWidget(title)
+
+        self.customer_table = QTableWidget()
+        self.customer_table.setColumnCount(3)
+        self.customer_table.setHorizontalHeaderLabels(
+            ["Customer", "Bills", "Revenue"]
+        )
+        self.customer_table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.Stretch
+        )
+        self.customer_table.verticalHeader().setVisible(False)
+        self.customer_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.customer_table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.customer_table.setAlternatingRowColors(True)
+        self.customer_table.setShowGrid(False)
+        self.customer_table.verticalHeader().setDefaultSectionSize(36)
+        self.customer_table.setMinimumHeight(200)
+        layout.addWidget(self.customer_table)
+        return card
+
     def build_refunds_card(self):
         card = self.card()
         layout = QVBoxLayout(card)
@@ -312,6 +349,7 @@ class ReportsPage(QWidget):
         self.load_top_product(summary)
         self.load_profit_loss(result)
         self.load_products(summary)
+        self.load_customers(start, end)
         self.load_refunds(start, end)
 
     def load_top_product(self, rows):
@@ -351,6 +389,12 @@ class ReportsPage(QWidget):
             color="#DC2626" if result["refunds"] else None,
         )
         self.set_metric("net_revenue", _money(result["net_revenue"]))
+        self.set_metric("purchases", _money(result["purchase_total"]))
+        self.set_metric("gst", _money(result["gst_collected"]))
+        self.set_metric("gst_paid", _money(result["gst_paid"]))
+        self.set_metric("net_gst", _money(result["net_gst"]))
+        self.set_metric("receivable", _money(result["receivable"]))
+        self.set_metric("payable", _money(result["payable"]))
         self.set_metric("cost", _money(result["net_cost"]))
         profit = result["net_profit"]
         self.set_metric(
@@ -439,6 +483,20 @@ class ReportsPage(QWidget):
             profit_cell.setForeground(
                 QColor("#16A34A" if row["profit"] >= 0 else "#DC2626")
             )
+
+    def load_customers(self, start, end):
+        rows = get_customer_sales(start, end)
+        self.customer_table.setRowCount(len(rows))
+        for index, row in enumerate(rows):
+            self.customer_table.setItem(
+                index, 0, QTableWidgetItem(row["customer_name"])
+            )
+            bills_item = QTableWidgetItem(str(row["bills"]))
+            bills_item.setTextAlignment(Qt.AlignCenter)
+            self.customer_table.setItem(index, 1, bills_item)
+            revenue_item = QTableWidgetItem(_money(row["revenue"]))
+            revenue_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.customer_table.setItem(index, 2, revenue_item)
 
     def load_refunds(self, start, end):
         refunds = get_all_refunds(start, end, limit=200)

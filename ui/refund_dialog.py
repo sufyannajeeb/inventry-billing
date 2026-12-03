@@ -51,6 +51,7 @@ class RefundDialog(QDialog):
         self.table.verticalHeader().setDefaultSectionSize(42)
         layout.addWidget(self.table, 1)
 
+        self.table.setRowCount(len(self.items))
         for row, item in enumerate(self.items):
             self.table.setItem(row, 0, QTableWidgetItem(item["product_name"]))
             for col, value in (

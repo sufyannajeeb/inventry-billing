@@ -1,5 +1,6 @@
 from datetime import datetime
 from pathlib import Path
+import shutil
 
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import (
@@ -11,7 +12,7 @@ from PySide6.QtWidgets import (
     QColorDialog, QFileDialog, QMessageBox,
 )
 
-from app_paths import data_dir
+from app_paths import data_dir, database_path
 from services.bill_service import BillDTO, BillItemDTO
 from services.settings_service import get_template, save_template
 from ui import bill_document
@@ -137,12 +138,16 @@ class TemplatePage(QWidget):
 
         button_row = QHBoxLayout()
         button_row.addStretch()
+        backup_btn = QPushButton("Backup Database")
+        backup_btn.setObjectName("SecondaryButton")
+        backup_btn.clicked.connect(self.backup_database)
         reset_btn = QPushButton("Reset")
         reset_btn.setObjectName("SecondaryButton")
         reset_btn.clicked.connect(self.load_template)
         save_btn = QPushButton("Save Template")
         save_btn.setObjectName("PrimaryButton")
         save_btn.clicked.connect(self.save)
+        button_row.addWidget(backup_btn)
         button_row.addWidget(reset_btn)
         button_row.addWidget(save_btn)
         layout.addLayout(button_row)
@@ -283,6 +288,20 @@ class TemplatePage(QWidget):
             return
         self.update_preview()
         QMessageBox.information(self, "Saved", "Bill template saved.")
+
+    def backup_database(self):
+        suggested = f"billing-backup-{datetime.now():%Y-%m-%d}.db"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Backup Database", suggested, "SQLite database (*.db)"
+        )
+        if not path:
+            return
+        try:
+            shutil.copy2(database_path(), path)
+        except Exception as error:
+            QMessageBox.critical(self, "Backup Failed", str(error))
+            return
+        QMessageBox.information(self, "Backup Saved", f"Database copied to:\n{path}")
 
     def update_preview(self):
         sample = BillDTO(

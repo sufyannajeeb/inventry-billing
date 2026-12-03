@@ -160,6 +160,42 @@ def build_bill_html(bill, template=None):
     grand_total = bill.total if bill.total is not None else subtotal
     total_qty = sum(i.quantity for i in bill.items)
 
+    bill_tax = float(getattr(bill, "tax", 0.0) or 0.0)
+    bill_discount = float(getattr(bill, "discount", 0.0) or 0.0)
+    bill_paid = float(getattr(bill, "paid", 0.0) or 0.0)
+    bill_due = max(grand_total - bill_paid, 0.0)
+
+    summary_rows = [
+        f'<tr><td align="right" style="padding:4px;">Subtotal</td>'
+        f'<td align="right" style="padding:4px;">{money(subtotal)}</td></tr>'
+    ]
+    if bill_tax:
+        summary_rows.append(
+            f'<tr><td align="right" style="padding:4px;">GST</td>'
+            f'<td align="right" style="padding:4px;">{money(bill_tax)}</td></tr>'
+        )
+    if bill_discount:
+        summary_rows.append(
+            f'<tr><td align="right" style="padding:4px;">Discount</td>'
+            f'<td align="right" style="padding:4px;">- {money(bill_discount)}</td></tr>'
+        )
+    summary_rows.append(
+        f'<tr bgcolor="{accent}">'
+        f'<td align="right" style="padding:9px; color:#FFFFFF;"><b>GRAND TOTAL</b></td>'
+        f'<td align="right" style="padding:9px; color:#FFFFFF; font-size:12pt;">'
+        f'<b>{money(grand_total)}</b></td></tr>'
+    )
+    if bill_paid or bill_due:
+        summary_rows.append(
+            f'<tr><td align="right" style="padding:4px;">Paid</td>'
+            f'<td align="right" style="padding:4px;">{money(bill_paid)}</td></tr>'
+        )
+        summary_rows.append(
+            f'<tr><td align="right" style="padding:4px;"><b>Balance Due</b></td>'
+            f'<td align="right" style="padding:4px;"><b>{money(bill_due)}</b></td></tr>'
+        )
+    summary_html = "".join(summary_rows)
+
     rows = []
     for index, item in enumerate(bill.items, start=1):
         bg = "#FFFFFF" if index % 2 else "#F7F8FC"
@@ -276,14 +312,7 @@ def build_bill_html(bill, template=None):
         </td>
         <td width="45%" valign="top">
           <table width="100%" cellspacing="0" cellpadding="0">
-            <tr>
-              <td align="right" style="padding:4px;">Subtotal</td>
-              <td align="right" style="padding:4px;">{money(subtotal)}</td>
-            </tr>
-            <tr bgcolor="{accent}">
-              <td align="right" style="padding:9px; color:#FFFFFF;"><b>GRAND TOTAL</b></td>
-              <td align="right" style="padding:9px; color:#FFFFFF; font-size:12pt;"><b>{money(grand_total)}</b></td>
-            </tr>
+            {summary_html}
           </table>
         </td>
       </tr>
@@ -305,13 +334,18 @@ def build_bill_text(bill, template=None):
     """Short caption used for the WhatsApp message that carries the PDF."""
     template = template or get_template()
     name = template.get("shop_name") or "My Store"
-    return (
-        f"*{name}*\n"
-        f"Bill No: {bill.bill_number}\n"
-        f"Customer: {bill.customer_name or 'Walk-in Customer'}\n"
-        f"*Total: {money(bill.total)}*\n\n"
-        "Please find the bill PDF attached."
-    )
+    due = max((bill.total or 0.0) - (getattr(bill, "paid", 0.0) or 0.0), 0.0)
+    lines = [
+        f"*{name}*",
+        f"Bill No: {bill.bill_number}",
+        f"Customer: {bill.customer_name or 'Walk-in Customer'}",
+        f"*Total: {money(bill.total)}*",
+    ]
+    if due > 0.004:
+        lines.append(f"Balance due: {money(due)}")
+    lines.append("")
+    lines.append("Please find the bill PDF attached.")
+    return "\n".join(lines)
 
 
 def _make_document(bill, template=None):

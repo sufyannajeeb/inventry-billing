@@ -27,6 +27,8 @@ DEFAULTS = {
     "accent_color": os.getenv("ACCENT_COLOR", "#2563EB"),
     "footer_note": os.getenv("FOOTER_NOTE", "Thank you for your business!"),
     "terms": os.getenv("TERMS", ""),
+    "prefix": os.getenv("INVOICE_PREFIX", "INV-"),
+    "currency": os.getenv("CURRENCY", "₹"),
 }
 
 

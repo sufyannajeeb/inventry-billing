@@ -1349,6 +1349,12 @@ class Dashboard(Page):
     title = "Dashboard"
     subtitle = "Your store at a glance"
 
+    def _bind_click(self, widget, target):
+        widget.configure(cursor="hand2")
+        widget.bind("<Button-1>", lambda e, t=target: self.app.show(t))
+        for child in widget.winfo_children():
+            self._bind_click(child, target)
+
     def build(self):
         self.greet = ttk.Label(self.body, text="", style="Greet.TLabel")
         self.greet.pack(anchor="w")
@@ -1358,14 +1364,27 @@ class Dashboard(Page):
         row = ttk.Frame(self.body, style="Page.TFrame")
         row.pack(fill="x")
         self.cards = {}
-        specs = [("today", "Today's Sales", "💰", "blue"), ("month", "This Month", "📅", "violet"),
-                 ("stock", "Stock Value", "📦", "green"), ("low", "Low Stock Items", "⚠️", "amber"),
-                 ("due", "Customer Dues", "🧾", "red")]
-        for i, (key, label, icon, tone) in enumerate(specs):
+        specs = [("today", "Today's Sales", "💰", "blue", "Sales History"),
+                 ("month", "This Month", "📅", "violet", "Sales History"),
+                 ("stock", "Stock Value", "📦", "green", "Products"),
+                 ("low", "Low Stock Items", "⚠️", "amber", "Products"),
+                 ("due", "Customer Dues", "🧾", "red", "Payments & Dues")]
+        for i, (key, label, icon, tone, target) in enumerate(specs):
             row.columnconfigure(i, weight=1, uniform="stat")
             outer, val, cap = stat_card(row, label, icon, tone)
             outer.grid(row=0, column=i, sticky="nsew", padx=(0, 0 if i == len(specs) - 1 else 12))
             self.cards[key] = (val, cap)
+            self._bind_click(outer, target)
+
+        # Quick actions
+        qa = ttk.Frame(self.body, style="Page.TFrame")
+        qa.pack(fill="x", pady=(16, 0))
+        ttk.Label(qa, text="Quick Actions", style="Sub.TLabel").pack(anchor="w", pady=(0, 8))
+        qrow = ttk.Frame(qa, style="Page.TFrame")
+        qrow.pack(fill="x")
+        for text, target in (("＋  New Bill", "New Bill"), ("＋  Stock Purchase", "Stock Purchase"),
+                            ("＋  Product", "Products"), ("◈  Record Payment", "Payments & Dues")):
+            Btn(qrow, text, lambda t=target: self.app.show(t), "secondary").pack(side="left", padx=(0, 8))
 
         mid = ttk.Frame(self.body, style="Page.TFrame")
         mid.pack(fill="x", pady=(16, 0))
@@ -1392,6 +1411,12 @@ class Dashboard(Page):
         c2 = card(self.body, padding=12, fill="x")
         f2, self.low = make_tree(c2, ("SKU", "Item", "Stock", "Reorder level"), (120, 300, 100, 130), height=5)
         f2.pack(fill="x")
+
+        ttk.Label(self.body, text="Recent Purchases", style="Sub.TLabel").pack(anchor="w", pady=(16, 8))
+        c3 = card(self.body, padding=12, fill="both", expand=True)
+        f3, self.purchases = make_tree(c3, ("Purchase", "Supplier", "Total", "Paid", "Due"),
+                                       (140, 220, 120, 120, 120), height=6)
+        f3.pack(fill="both", expand=True)
 
     def refresh(self):
         today = date.today()
@@ -1429,6 +1454,14 @@ class Dashboard(Page):
         fill_tree(self.low, [(r["sku"] or "", r["name"], f"{r['stock']:g}", f"{r['reorder']:g}")
                              for r in db("SELECT * FROM products WHERE stock<=reorder ORDER BY stock LIMIT 10")],
                   tags=lambda r: "low" if float(r[2]) <= 0 else "warn")
+        purchase_rows = []
+        for r in db("""SELECT p.*, COALESCE(pa.name, 'Supplier') sname
+                        FROM purchases p LEFT JOIN parties pa ON pa.id=p.party_id
+                        ORDER BY p.id DESC LIMIT 8"""):
+            purchase_rows.append((r["bill_no"] or r["id"], r["sname"],
+                                 money(r["total"]), money(r["paid"]),
+                                 money(r["total"] - r["paid"])))
+        fill_tree(self.purchases, purchase_rows)
 
 
 # ---------- shared logic for Billing / Purchase ----------
