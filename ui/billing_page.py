@@ -110,10 +110,28 @@ class BillingPage(QWidget):
         self.product_combo.setMinimumWidth(240)
         self.product_combo.currentIndexChanged.connect(self.on_product_changed)
 
+        self.qty_minus_btn = QPushButton("-")
+        self.qty_minus_btn.setFixedSize(30, 30)
+        self.qty_minus_btn.setStyleSheet(
+            "border-radius: 15px; font-weight: 700; padding: 0;"
+        )
+        self.qty_minus_btn.clicked.connect(
+            lambda: self.qty_input.setValue(max(1, self.qty_input.value() - 1))
+        )
+
         self.qty_input = QSpinBox()
         self.qty_input.setRange(1, 1_000_000)
-        self.qty_input.setButtonSymbols(QSpinBox.PlusMinus)
+        self.qty_input.setButtonSymbols(QSpinBox.NoButtons)
         self.qty_input.setPrefix("Qty  ")
+
+        self.qty_plus_btn = QPushButton("+")
+        self.qty_plus_btn.setFixedSize(30, 30)
+        self.qty_plus_btn.setStyleSheet(
+            "border-radius: 15px; font-weight: 700; padding: 0;"
+        )
+        self.qty_plus_btn.clicked.connect(
+            lambda: self.qty_input.setValue(self.qty_input.value() + 1)
+        )
 
         self.price_input = QDoubleSpinBox()
         self.price_input.setRange(0, 1_000_000)
@@ -131,7 +149,9 @@ class BillingPage(QWidget):
         add_btn.clicked.connect(self.add_item)
 
         add_row.addWidget(self.product_combo, 3)
+        add_row.addWidget(self.qty_minus_btn)
         add_row.addWidget(self.qty_input, 1)
+        add_row.addWidget(self.qty_plus_btn)
         add_row.addWidget(self.price_input, 1)
         add_row.addWidget(self.gst_input, 1)
         add_row.addWidget(add_btn)
