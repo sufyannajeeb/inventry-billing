@@ -30,24 +30,35 @@ QWidget {
     color: #6B7280;
     font-size: 11px;
 }
+#NavSection {
+    color: #6B7280;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    padding: 10px 8px 4px 8px;
+    background: transparent;
+}
 #NavButton {
     background-color: transparent;
-    color: #D1D5DB;
+    color: #CBD5E1;
     border: none;
+    border-left: 4px solid transparent;
     border-radius: 8px;
     padding: 11px 14px;
     text-align: left;
-    font-size: 13.5px;
-    font-weight: 500;
+    font-size: 14px;
+    font-weight: 600;
 }
 #NavButton:hover {
     background-color: #1F2937;
     color: #FFFFFF;
+    border-left: 4px solid #374151;
 }
 #NavButton:checked {
-    background-color: #2563EB;
+    background-color: #172554;
     color: #FFFFFF;
-    font-weight: 600;
+    font-weight: 700;
+    border-left: 4px solid #60A5FA;
 }
 
 /* ---------- Page headers ---------- */

@@ -144,7 +144,7 @@ class BillingPage(QWidget):
         self.gst_input.setSuffix(" %")
         self.gst_input.setButtonSymbols(QDoubleSpinBox.NoButtons)
 
-        add_btn = QPushButton("Add Item")
+        add_btn = QPushButton("＋  Add Item")
         add_btn.setObjectName("PrimaryButton")
         add_btn.clicked.connect(self.add_item)
 
@@ -229,35 +229,35 @@ class BillingPage(QWidget):
         layout.setContentsMargins(20, 16, 20, 16)
         layout.setSpacing(10)
 
-        self.save_btn = QPushButton("Save Bill")
+        self.save_btn = QPushButton("💾  Save Bill")
         self.save_btn.setObjectName("PrimaryButton")
         self.save_btn.clicked.connect(self.save_bill)
 
-        self.new_btn = QPushButton("New Bill")
+        self.new_btn = QPushButton("✨  New Bill")
         self.new_btn.setObjectName("SecondaryButton")
         self.new_btn.clicked.connect(self.new_bill)
 
-        self.whatsapp_btn = QPushButton("Send PDF on WhatsApp")
+        self.whatsapp_btn = QPushButton("💬  Send PDF on WhatsApp")
         self.whatsapp_btn.setObjectName("WhatsAppButton")
         self.whatsapp_btn.clicked.connect(self.send_whatsapp)
 
-        self.open_whatsapp_btn = QPushButton("Open WhatsApp")
+        self.open_whatsapp_btn = QPushButton("🟢  Open WhatsApp")
         self.open_whatsapp_btn.setObjectName("SecondaryButton")
         self.open_whatsapp_btn.clicked.connect(self.open_whatsapp)
 
-        self.download_btn = QPushButton("Download PDF")
+        self.download_btn = QPushButton("⬇️  Download PDF")
         self.download_btn.setObjectName("SecondaryButton")
         self.download_btn.clicked.connect(self.download_pdf)
 
-        self.print_btn = QPushButton("Print")
+        self.print_btn = QPushButton("🖨️  Print")
         self.print_btn.setObjectName("SecondaryButton")
         self.print_btn.clicked.connect(self.print_bill)
 
-        self.preview_btn = QPushButton("Preview PDF")
+        self.preview_btn = QPushButton("👁️  Preview PDF")
         self.preview_btn.setObjectName("SecondaryButton")
         self.preview_btn.clicked.connect(self.preview_pdf)
 
-        self.return_btn = QPushButton("Return / Refund")
+        self.return_btn = QPushButton("↩️  Return / Refund")
         self.return_btn.setObjectName("SecondaryButton")
         self.return_btn.clicked.connect(self.return_current_bill)
 
@@ -282,11 +282,27 @@ class BillingPage(QWidget):
         layout.addLayout(row_two)
 
         hint = QLabel(
-            "Shortcuts: F2 Product  ·  F3 Qty  ·  F4 Price  ·  "
-            "F5 Save  ·  F6 New  ·  F7 Preview  ·  F8 Print  ·  "
-            "F9 WhatsApp  ·  Delete removes selected item"
+            "<span style='color:#94A3B8;'>Shortcuts:&nbsp; </span>"
+            "<span style='color:#CBD5E1;'>F2</span> <span style='color:#9CA3AF;'>Product</span>"
+            "<span style='color:#CBD5E1;'>  ·  </span>"
+            "<span style='color:#CBD5E1;'>F3</span> <span style='color:#9CA3AF;'>Qty</span>"
+            "<span style='color:#CBD5E1;'>  ·  </span>"
+            "<span style='color:#CBD5E1;'>F4</span> <span style='color:#9CA3AF;'>Price</span>"
+            "<span style='color:#CBD5E1;'>  ·  </span>"
+            "<span style='color:#CBD5E1;'>F5</span> <span style='color:#9CA3AF;'>Save</span>"
+            "<span style='color:#CBD5E1;'>  ·  </span>"
+            "<span style='color:#CBD5E1;'>F6</span> <span style='color:#9CA3AF;'>New</span>"
+            "<span style='color:#CBD5E1;'>  ·  </span>"
+            "<span style='color:#CBD5E1;'>F7</span> <span style='color:#9CA3AF;'>Preview</span>"
+            "<span style='color:#CBD5E1;'>  ·  </span>"
+            "<span style='color:#CBD5E1;'>F8</span> <span style='color:#9CA3AF;'>Print</span>"
+            "<span style='color:#CBD5E1;'>  ·  </span>"
+            "<span style='color:#CBD5E1;'>F9</span> <span style='color:#9CA3AF;'>WhatsApp</span>"
+            "<span style='color:#CBD5E1;'>  ·  </span>"
+            "<span style='color:#CBD5E1;'>Del</span> <span style='color:#9CA3AF;'>Remove item</span>"
         )
         hint.setObjectName("HintLabel")
+        hint.setTextFormat(Qt.RichText)
         hint.setWordWrap(True)
         layout.addWidget(hint)
         return card
@@ -312,9 +328,16 @@ class BillingPage(QWidget):
             ("Ctrl+N", self.new_bill),
             ("Ctrl+P", self.print_bill),
         )
+        self._shortcuts = []
         for key, callback in shortcuts:
+            def guarded(cb=callback):
+                if not self.isVisible():
+                    return
+                cb()
             shortcut = QShortcut(QKeySequence(key), self)
-            shortcut.activated.connect(callback)
+            shortcut.setContext(Qt.ApplicationShortcut)
+            shortcut.activated.connect(guarded)
+            self._shortcuts.append(shortcut)
 
     def load_customers(self):
         current = self.customer_combo.currentText().strip()
@@ -429,7 +452,7 @@ class BillingPage(QWidget):
             total_item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
             self.cart_table.setItem(row, 4, total_item)
 
-            remove_btn = QPushButton("Remove")
+            remove_btn = QPushButton("🗑  Remove")
             remove_btn.setObjectName("DeleteButton")
             remove_btn.clicked.connect(
                 lambda checked, index=row: self.remove_item(index)

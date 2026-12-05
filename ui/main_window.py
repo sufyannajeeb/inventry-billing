@@ -14,6 +14,7 @@ from ui.product_page import ProductPage
 from ui.purchase_page import PurchasePage
 from ui.reports_page import ReportsPage
 from ui.template_page import TemplatePage
+from services.settings_service import get_template
 
 
 class MainWindow(QMainWindow):
@@ -22,6 +23,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Billing Software")
         self.resize(1280, 840)
         self.setMinimumSize(1000, 640)
+        self.accent_color = get_template().get("accent_color", "#2563EB")
         self.init_ui()
 
     def init_ui(self):
@@ -75,11 +77,14 @@ class MainWindow(QMainWindow):
             ("Ctrl+5", 4), ("Ctrl+6", 5), ("Ctrl+7", 6), ("Ctrl+8", 7),
             ("Ctrl+9", 8), ("Ctrl+0", 9), ("Ctrl+B", 1), ("Ctrl+H", 3),
         )
+        self._page_shortcuts = []
         for key, page_index in shortcuts:
             shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setContext(Qt.ApplicationShortcut)
             shortcut.activated.connect(
                 lambda i=page_index: self.select_page(i)
             )
+            self._page_shortcuts.append(shortcut)
 
     def scrollable(self, page):
         """Wrap a page in a scroll area so content never overlaps or clips."""
@@ -93,52 +98,109 @@ class MainWindow(QMainWindow):
     def build_sidebar(self):
         sidebar = QFrame()
         sidebar.setObjectName("Sidebar")
-        sidebar.setFixedWidth(220)
+        sidebar.setFixedWidth(236)
 
         layout = QVBoxLayout(sidebar)
-        layout.setContentsMargins(16, 24, 16, 24)
-        layout.setSpacing(6)
+        layout.setContentsMargins(14, 22, 14, 18)
+        layout.setSpacing(4)
 
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(10)
+        brand_icon = QLabel("◈")
+        brand_icon.setStyleSheet(
+            "color: #60A5FA; font-size: 26px; font-weight: 700; background: transparent;"
+        )
+        brand_icon.setFixedWidth(28)
+        brand_row.addWidget(brand_icon, 0, Qt.AlignTop)
+
+        brand_text = QVBoxLayout()
+        brand_text.setSpacing(2)
         brand = QLabel("Billing Software")
         brand.setObjectName("BrandTitle")
-        tagline = QLabel("Point of Sale")
+        tagline = QLabel("BILLING  /  POS")
         tagline.setObjectName("BrandSubtitle")
-        layout.addWidget(brand)
-        layout.addWidget(tagline)
-        layout.addSpacing(24)
+        brand_text.addWidget(brand)
+        brand_text.addWidget(tagline)
+        brand_row.addLayout(brand_text, 1)
+        layout.addLayout(brand_row)
 
-        nav_items = [
-            ("📊", "Dashboard"),
-            ("🧾", "Billing"),
-            ("📦", "Stock Purchase"),
-            ("📚", "Sales History"),
-            ("💳", "Payments & Dues"),
-            ("🏷️", "Inventory"),
-            ("👥", "Customers"),
-            ("🚚", "Suppliers"),
-            ("📈", "Reports"),
-            ("⚙️", "Bill Template"),
+        divider = QFrame()
+        divider.setFixedHeight(1)
+        divider.setStyleSheet("background-color: #1F2937; border: none;")
+        layout.addSpacing(14)
+        layout.addWidget(divider)
+        layout.addSpacing(10)
+
+        nav_sections = [
+            ("OVERVIEW", [("📊", "Dashboard")]),
+            ("TRANSACTIONS", [
+                ("🧾", "Billing"),
+                ("📦", "Stock Purchase"),
+                ("📚", "Sales History"),
+                ("💳", "Payments & Dues"),
+            ]),
+            ("MASTER DATA", [
+                ("🏷️", "Inventory"),
+                ("👥", "Customers"),
+                ("🚚", "Suppliers"),
+            ]),
+            ("INSIGHTS", [
+                ("📈", "Reports"),
+                ("⚙️", "Bill Template"),
+            ]),
         ]
+
         self.nav_buttons = []
-        for icon, label in nav_items:
-            button = QPushButton(f"{icon}  {label}")
-            button.setObjectName("NavButton")
-            button.setCheckable(True)
-            button.setCursor(Qt.PointingHandCursor)
-            self.nav_buttons.append(button)
-        for index, button in enumerate(self.nav_buttons):
-            button.setObjectName("NavButton")
-            button.setCheckable(True)
-            button.setCursor(Qt.PointingHandCursor)
-            button.clicked.connect(lambda checked, i=index: self.select_page(i))
-            layout.addWidget(button)
+        for section_name, items in nav_sections:
+            section_label = QLabel(section_name)
+            section_label.setObjectName("NavSection")
+            layout.addWidget(section_label)
+            for icon, label in items:
+                button = QPushButton(f"{icon}    {label}")
+                button.setObjectName("NavButton")
+                button.setCheckable(True)
+                button.setCursor(Qt.PointingHandCursor)
+                button.clicked.connect(
+                    lambda checked, i=len(self.nav_buttons): self.select_page(i)
+                )
+                layout.addWidget(button)
+                self.nav_buttons.append(button)
+            layout.addSpacing(6)
 
         layout.addStretch()
+
+        hint = QLabel("Ctrl+S  Save current form")
+        hint.setStyleSheet(
+            "color: #6B7280; font-size: 10px; background: transparent; padding-left: 6px;"
+        )
+        layout.addWidget(hint)
         return sidebar
 
+    def _nav_accent(self):
+        color = str(self.accent_color or "#2563EB").strip()
+        return color if color.startswith("#") and len(color) in (4, 7) else "#2563EB"
+
     def select_page(self, index):
+        accent = self._nav_accent()
         for i, button in enumerate(self.nav_buttons):
-            button.setChecked(i == index)
+            active = i == index
+            button.setChecked(active)
+            if active:
+                button.setStyleSheet(
+                    "QPushButton#NavButton {"
+                    f"  border-left: 4px solid {accent};"
+                    "  background-color: #172554;"
+                    "  color: #FFFFFF;"
+                    "  font-weight: 700;"
+                    "}"
+                    "QPushButton#NavButton:hover {"
+                    f"  border-left: 4px solid {accent};"
+                    "  background-color: #1E3A8A;"
+                    "  color: #FFFFFF;"
+                    "}"
+                )
+            else:
+                button.setStyleSheet("")
         self.stack.setCurrentIndex(index)
 
         # Refresh the page being shown so stock, bills and template stay in sync.
@@ -162,3 +224,21 @@ class MainWindow(QMainWindow):
             self.reports_page.refresh()
         else:
             self.template_page.load_template()
+            # Template may have changed the accent colour; refresh nav highlight.
+            self.accent_color = get_template().get("accent_color", self.accent_color)
+            accent = self._nav_accent()
+            for i, button in enumerate(self.nav_buttons):
+                if i == index:
+                    button.setStyleSheet(
+                        "QPushButton#NavButton {"
+                        f"  border-left: 4px solid {accent};"
+                        "  background-color: #172554;"
+                        "  color: #FFFFFF;"
+                        "  font-weight: 700;"
+                        "}"
+                        "QPushButton#NavButton:hover {"
+                        f"  border-left: 4px solid {accent};"
+                        "  background-color: #1E3A8A;"
+                        "  color: #FFFFFF;"
+                        "}"
+                    )

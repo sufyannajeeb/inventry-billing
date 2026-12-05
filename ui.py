@@ -2411,9 +2411,9 @@ class SettingsPage(Page):
 class App(tk.Tk):
     NAV = [
         ("OVERVIEW", [("📊", "Dashboard", Dashboard, "")]),
-        ("TRANSACTIONS", [("🧾", "New Bill", BillingPage, "F1"), ("📦", "Stock Purchase", PurchasePage, "F2"),
-                          ("📚", "Sales History", HistoryPage, "F3"),
-                          ("💳", "Payments & Dues", DuesPage, "F4")]),
+        ("TRANSACTIONS", [("🧾", "New Bill", BillingPage, ""), ("📦", "Stock Purchase", PurchasePage, ""),
+                          ("📚", "Sales History", HistoryPage, ""),
+                          ("💳", "Payments & Dues", DuesPage, "")]),
         ("MASTER DATA", [("🏷️", "Products", ProductsPage, ""), ("👥", "Customers", CustomersPage, ""),
                          ("🚚", "Suppliers", SuppliersPage, "")]),
         ("INSIGHTS", [("📈", "Reports", ReportsPage, ""), ("⚙️", "Settings", SettingsPage, "")]),
@@ -2428,6 +2428,7 @@ class App(tk.Tk):
         self.configure(bg=BG)
         self.styles()
         self._toast, self.current = None, None
+        self.accent = setting("accent_color", ACCENT) or ACCENT
 
         # ----- sidebar -----
         side = tk.Frame(self, bg=SIDEBAR, width=240)
@@ -2459,8 +2460,8 @@ class App(tk.Tk):
         self.h_title.pack(anchor="w")
         self.h_sub = tk.Label(left, bg=CARD, fg=MUTED, font=(FONT, 9), anchor="w")
         self.h_sub.pack(anchor="w")
-        Btn(header, "＋  New Bill   F1", lambda: self.show("New Bill"), "primary").pack(side="right", padx=(8, 28))
-        Btn(header, "Stock Purchase   F2", lambda: self.show("Stock Purchase")).pack(side="right", padx=4)
+        Btn(header, "＋  New Bill", lambda: self.show("New Bill"), "primary").pack(side="right", padx=(8, 28))
+        Btn(header, "📦  Stock Purchase", lambda: self.show("Stock Purchase")).pack(side="right", padx=4)
         self.clock = tk.Label(header, bg=CARD, fg=MUTED, font=(FONT, 10))
         self.clock.pack(side="right", padx=18)
 
@@ -2481,10 +2482,6 @@ class App(tk.Tk):
         tk.Label(foot, text="Ctrl+S  Save current form", bg=SIDEBAR, fg=NAV_MUTED,
                  font=(FONT, 9), anchor="w").pack(anchor="w", padx=24)
 
-        self.bind("<F1>", lambda e: self.show("New Bill"))
-        self.bind("<F2>", lambda e: self.show("Stock Purchase"))
-        self.bind("<F3>", lambda e: self.show("Sales History"))
-        self.bind("<F4>", lambda e: self.show("Payments & Dues"))
         self.bind("<Control-s>", lambda e: getattr(self.current, "save", lambda: None)())
         self.bind_all("<MouseWheel>", self.wheel)
         self.bind_all("<Button-4>", self.wheel)
@@ -2495,17 +2492,16 @@ class App(tk.Tk):
     # --- navigation helpers ---
     def add_nav(self, side, icon, label, key):
         row = tk.Frame(side, bg=SIDEBAR, cursor="hand2")
-        row.pack(fill="x")
-        ind = tk.Frame(row, bg=SIDEBAR, width=4)
+        row.pack(fill="x", padx=10, pady=2)
+        ind = tk.Frame(row, bg=SIDEBAR, width=5)
         ind.pack(side="left", fill="y")
-        ic = tk.Label(row, text=icon, bg=SIDEBAR, fg="#cbd5e1", font=(ICON_FONT, 12), width=2)
-        ic.pack(side="left", padx=(16, 4), pady=9)
-        lab = tk.Label(row, text=label, bg=SIDEBAR, fg="#cbd5e1", anchor="w", font=(FONT, 11))
-        lab.pack(side="left", fill="x", expand=True)
-        kb = tk.Label(row, text=key, bg=SIDEBAR, fg=NAV_MUTED, font=(FONT, 8))
-        kb.pack(side="right", padx=14)
-        self.nav[label] = dict(row=row, ind=ind, parts=[ic, lab, kb], active=False)
-        for w in (row, ic, lab, kb):
+        ic = tk.Label(row, text=icon, bg=SIDEBAR, fg="#cbd5e1", font=(ICON_FONT, 13), width=2)
+        ic.pack(side="left", padx=(14, 6), pady=10)
+        lab = tk.Label(row, text=label, bg=SIDEBAR, fg="#cbd5e1", anchor="w",
+                       font=(FONT, 11, "bold"))
+        lab.pack(side="left", fill="x", expand=True, pady=10)
+        self.nav[label] = dict(row=row, ind=ind, parts=[ic, lab], active=False)
+        for w in (row, ic, lab):
             w.bind("<Button-1>", lambda e, l=label: self.show(l))
             w.bind("<Enter>", lambda e, l=label: self.hover(l, True))
             w.bind("<Leave>", lambda e, l=label: self.hover(l, False))
@@ -2513,13 +2509,14 @@ class App(tk.Tk):
     def paint(self, label, mode):
         n = self.nav[label]
         bg, fg, bar = {"idle": (SIDEBAR, "#cbd5e1", SIDEBAR), "hover": (SIDEBAR_HOVER, "white", SIDEBAR_HOVER),
-                       "active": (NAV_ACTIVE_BG, "white", NAV_ACTIVE_BAR)}[mode]
+                       "active": (NAV_ACTIVE_BG, "white", self.accent)}[mode]
         n["row"].config(bg=bg)
-        n["ind"].config(bg=bar)
+        n["ind"].config(bg=bar, width=5)
         for i, w in enumerate(n["parts"]):
             w.config(bg=bg)
             if i < 2:
-                w.config(fg=fg)
+                w.config(fg=fg, font=(ICON_FONT if i == 0 else FONT, 13 if i == 0 else 11,
+                                      "bold"))
 
     def hover(self, label, inside):
         if not self.nav[label]["active"]:

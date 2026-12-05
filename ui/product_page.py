@@ -109,7 +109,7 @@ class ProductPage(QWidget):
         category_layout.setContentsMargins(0, 0, 0, 0)
         category_layout.setSpacing(8)
         self.category_input = QComboBox()
-        add_category_btn = QPushButton("Add")
+        add_category_btn = QPushButton("＋  Add")
         add_category_btn.setObjectName("EditButton")
         add_category_btn.clicked.connect(self.create_category)
         category_layout.addWidget(self.category_input, 1)
@@ -132,11 +132,11 @@ class ProductPage(QWidget):
         btn_layout.setSpacing(10)
         btn_layout.addStretch()
 
-        self.clear_btn = QPushButton("Clear")
+        self.clear_btn = QPushButton("✕  Clear")
         self.clear_btn.setObjectName("SecondaryButton")
         self.clear_btn.clicked.connect(self.clear_form)
 
-        self.save_btn = QPushButton("Add Product")
+        self.save_btn = QPushButton("💾  Add Product")
         self.save_btn.setObjectName("PrimaryButton")
         self.save_btn.clicked.connect(self.save_product)
 
@@ -467,11 +467,11 @@ class ProductPage(QWidget):
             action_layout.setContentsMargins(8, 4, 8, 4)
             action_layout.setSpacing(6)
 
-            edit_btn = QPushButton("Edit")
+            edit_btn = QPushButton("✏️  Edit")
             edit_btn.setObjectName("EditButton")
             edit_btn.clicked.connect(lambda checked, prod=p: self.load_for_edit(prod))
 
-            delete_btn = QPushButton("Delete")
+            delete_btn = QPushButton("🗑  Delete")
             delete_btn.setObjectName("DeleteButton")
             delete_btn.clicked.connect(lambda checked, prod=p: self.confirm_delete(prod))
 

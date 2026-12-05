@@ -96,7 +96,7 @@ class ReportsPage(QWidget):
         self.end_date.setDisplayFormat("dd-MMM-yyyy")
         layout.addWidget(self.end_date)
 
-        refresh_btn = QPushButton("Refresh")
+        refresh_btn = QPushButton("⟳  Refresh")
         refresh_btn.setObjectName("PrimaryButton")
         refresh_btn.clicked.connect(self.refresh)
         layout.addWidget(refresh_btn)
@@ -530,7 +530,7 @@ class ReportsPage(QWidget):
             action_widget = QWidget()
             action_layout = QHBoxLayout(action_widget)
             action_layout.setContentsMargins(8, 4, 8, 4)
-            delete_btn = QPushButton("Delete")
+            delete_btn = QPushButton("🗑  Delete")
             delete_btn.setObjectName("DeleteButton")
             delete_btn.clicked.connect(
                 lambda checked, item=refund: self.confirm_delete_refund(item)

@@ -43,7 +43,7 @@ class HistoryPage(QWidget):
         self.search_input.textChanged.connect(self.load_bills)
         layout.addWidget(title)
         layout.addWidget(self.search_input, 1)
-        refresh_btn = QPushButton("Refresh")
+        refresh_btn = QPushButton("⟳  Refresh")
         refresh_btn.setObjectName("SecondaryButton")
         refresh_btn.clicked.connect(self.load_bills)
         layout.addWidget(refresh_btn)

@@ -97,10 +97,10 @@ class TemplatePage(QWidget):
             "border:1px solid #CBD5E1; border-radius:8px; background:#F8FAFC;"
             "color:#94A3B8; font-size:9px;"
         )
-        self.logo_button = QPushButton("Choose Image")
+        self.logo_button = QPushButton("🖼️  Choose Image")
         self.logo_button.setObjectName("SecondaryButton")
         self.logo_button.clicked.connect(self.choose_logo)
-        self.remove_logo_button = QPushButton("Remove")
+        self.remove_logo_button = QPushButton("✕  Remove")
         self.remove_logo_button.setObjectName("SecondaryButton")
         self.remove_logo_button.clicked.connect(self.remove_logo)
 
@@ -113,7 +113,7 @@ class TemplatePage(QWidget):
         logo_layout.addWidget(self.remove_logo_button)
         logo_layout.addStretch()
 
-        self.color_button = QPushButton("Choose Colour")
+        self.color_button = QPushButton("🎨  Choose Colour")
         self.color_button.setObjectName("SecondaryButton")
         self.color_button.clicked.connect(self.choose_color)
         self._paint_color_button()
@@ -138,13 +138,13 @@ class TemplatePage(QWidget):
 
         button_row = QHBoxLayout()
         button_row.addStretch()
-        backup_btn = QPushButton("Backup Database")
+        backup_btn = QPushButton("💾  Backup Database")
         backup_btn.setObjectName("SecondaryButton")
         backup_btn.clicked.connect(self.backup_database)
-        reset_btn = QPushButton("Reset")
+        reset_btn = QPushButton("↺  Reset")
         reset_btn.setObjectName("SecondaryButton")
         reset_btn.clicked.connect(self.load_template)
-        save_btn = QPushButton("Save Template")
+        save_btn = QPushButton("✅  Save Template")
         save_btn.setObjectName("PrimaryButton")
         save_btn.clicked.connect(self.save)
         button_row.addWidget(backup_btn)

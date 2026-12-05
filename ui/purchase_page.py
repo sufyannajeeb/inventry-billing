@@ -83,7 +83,7 @@ class PurchasePage(QWidget):
         self.gst_input.setDecimals(2)
         self.gst_input.setSuffix(" %")
         self.gst_input.setButtonSymbols(QDoubleSpinBox.NoButtons)
-        add_btn = QPushButton("Add Item")
+        add_btn = QPushButton("＋  Add Item")
         add_btn.setObjectName("PrimaryButton")
         add_btn.clicked.connect(self.add_item)
 
@@ -153,13 +153,13 @@ class PurchasePage(QWidget):
         self.balance_label = QLabel("Balance due  Rs. 0.00")
         self.balance_label.setObjectName("HintLabel")
 
-        save_btn = QPushButton("Save Purchase")
+        save_btn = QPushButton("💾  Save Purchase")
         save_btn.setObjectName("PrimaryButton")
         save_btn.clicked.connect(self.save_purchase)
-        remove_btn = QPushButton("Remove Selected")
+        remove_btn = QPushButton("🗑  Remove Selected")
         remove_btn.setObjectName("SecondaryButton")
         remove_btn.clicked.connect(self.remove_selected)
-        clear_btn = QPushButton("Clear")
+        clear_btn = QPushButton("✕  Clear")
         clear_btn.setObjectName("DeleteButton")
         clear_btn.clicked.connect(self.clear)
 
@@ -247,7 +247,7 @@ class PurchasePage(QWidget):
             action = QWidget()
             action_layout = QHBoxLayout(action)
             action_layout.setContentsMargins(6, 4, 6, 4)
-            delete_btn = QPushButton("Delete")
+            delete_btn = QPushButton("🗑  Delete")
             delete_btn.setObjectName("DeleteButton")
             delete_btn.clicked.connect(
                 lambda checked, p=purchase: self.confirm_delete(p)
@@ -327,7 +327,7 @@ class PurchasePage(QWidget):
             cell(self.cart_table, row, 2, money(item["cost"]), right())
             cell(self.cart_table, row, 3, f"{item['gst_percent']:g}", center())
             cell(self.cart_table, row, 4, money(amount), right())
-            remove_btn = QPushButton("Remove")
+            remove_btn = QPushButton("🗑  Remove")
             remove_btn.setObjectName("DeleteButton")
             remove_btn.clicked.connect(
                 lambda checked, index=row: self._remove_row(index)

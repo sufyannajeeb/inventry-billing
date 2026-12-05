@@ -102,10 +102,10 @@ class RefundDialog(QDialog):
 
         button_row = QHBoxLayout()
         button_row.addStretch()
-        cancel_btn = QPushButton("Cancel")
+        cancel_btn = QPushButton("✕  Cancel")
         cancel_btn.setObjectName("SecondaryButton")
         cancel_btn.clicked.connect(self.reject)
-        self.create_btn = QPushButton("Create Refund")
+        self.create_btn = QPushButton("↩️  Create Refund")
         self.create_btn.setObjectName("PrimaryButton")
         self.create_btn.clicked.connect(self.save)
         self.create_btn.setEnabled(bool(self.items))
